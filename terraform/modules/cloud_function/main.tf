@@ -74,7 +74,7 @@ resource "google_cloudfunctions2_function" "fetch_flights" {
   service_config {
     max_instance_count    = 5
     available_memory      = "512M"
-    timeout_seconds       = 300
+    timeout_seconds       = 900
     service_account_email = google_service_account.function_sa.email
 
     environment_variables = {

@@ -332,45 +332,135 @@ def fetch_flights_for_date_pairs(
     integration: FetchIntegration | None = None,
     request_delay_range: tuple[float, float] = (0.35, 0.75),
     max_retries: int = 2,
+    origin_airports: list[str] | None = None,
+    destination_airports: list[str] | None = None,
 ) -> ScrapeResultList:
-    """Queries Google Flights for each date pair and returns all raw flight records with `.stats`."""
+    """Queries Google Flights for each date pair across resolved airport pairs and returns raw records with `.stats`."""
     active_integration = integration or ConsentAwareFetchIntegration(
         request_delay_range=request_delay_range,
         max_retries=max_retries,
     )
-    stats = ScrapeStats(date_pairs_count=len(date_pairs))
+
+    resolved_origins = [origin] if not origin_airports else list(origin_airports)
+    resolved_dests = [destination] if not destination_airports else list(destination_airports)
+
+    airport_pairs = [
+        (orig, dest)
+        for orig in resolved_origins
+        for dest in resolved_dests
+        if orig != dest
+    ]
+    if not airport_pairs:
+        airport_pairs = [(origin, destination)]
+
+    stats = ScrapeStats(date_pairs_count=len(date_pairs) * len(airport_pairs))
     raw_results = ScrapeResultList(stats=stats)
 
-    return_cache: dict[str, tuple[str, list[dict[str, Any]]]] = {}
+    return_cache: dict[tuple[str, str, str], tuple[str, list[dict[str, Any]]]] = {}
 
-    for outbound_date, return_date in date_pairs:
-        if trip_type == "one-way" or return_date is None:
+    for current_origin, current_destination in airport_pairs:
+        for outbound_date, return_date in date_pairs:
+            if trip_type == "one-way" or return_date is None:
+                stats.total_logical_queries += 1
+                ow_query = create_query(
+                    flights=[
+                        FlightQuery(
+                            date=outbound_date,
+                            from_airport=current_origin,
+                            to_airport=current_destination,
+                            max_stops=max_stops,
+                        ),
+                    ],
+                    trip="one-way",
+                    seat=seat,
+                    currency=currency,
+                    max_stops=max_stops,
+                    passengers=Passengers(adults=adults),
+                )
+                try:
+                    ow_flights = get_flights(ow_query, integration=active_integration)
+                    if not ow_flights:
+                        stats.no_flights_queries += 1
+                    else:
+                        stats.succeeded_queries += 1
+                        for flight in ow_flights:
+                            data = _to_serializable(flight)
+                            data["_query_meta"] = {
+                                "search_name": search_name,
+                                "outbound_date": outbound_date,
+                                "return_date": None,
+                                "origin": current_origin,
+                                "destination": current_destination,
+                                "query_origin": origin,
+                                "query_destination": destination,
+                                "trip": "one-way",
+                                "currency": currency,
+                                "seat": seat,
+                                "target_price": target_price,
+                            }
+                            raw_results.append(data)
+                except FlightsNotFound:
+                    stats.no_flights_queries += 1
+                except (UpstreamScrapeError, AttributeError, TypeError, IndexError, ValueError, KeyError) as exc:
+                    stats.failed_queries += 1
+                    logger.warning(
+                        "One-way outbound flight query failed; continuing remaining dates",
+                        extra={
+                            "json_fields": {
+                                "event": "flight_query_failed",
+                                "search_name": search_name,
+                                "origin": current_origin,
+                                "destination": current_destination,
+                                "outbound_date": outbound_date,
+                                "return_date": None,
+                                "trip": "one-way",
+                                "error_type": type(exc).__name__,
+                                "error": str(exc),
+                            }
+                        },
+                    )
+                continue
+
+            # 1. Fetch round-trip options (raw)
             stats.total_logical_queries += 1
-            ow_query = create_query(
+            rt_query = create_query(
                 flights=[
-                    FlightQuery(date=outbound_date, from_airport=origin, to_airport=destination, max_stops=max_stops),
+                    FlightQuery(
+                        date=outbound_date,
+                        from_airport=current_origin,
+                        to_airport=current_destination,
+                        max_stops=max_stops,
+                    ),
+                    FlightQuery(
+                        date=return_date,
+                        from_airport=current_destination,
+                        to_airport=current_origin,
+                        max_stops=max_stops,
+                    ),
                 ],
-                trip="one-way",
+                trip="round-trip",
                 seat=seat,
                 currency=currency,
                 max_stops=max_stops,
                 passengers=Passengers(adults=adults),
             )
             try:
-                ow_flights = get_flights(ow_query, integration=active_integration)
-                if not ow_flights:
+                rt_flights = get_flights(rt_query, integration=active_integration)
+                if not rt_flights:
                     stats.no_flights_queries += 1
                 else:
                     stats.succeeded_queries += 1
-                    for flight in ow_flights:
+                    for flight in rt_flights:
                         data = _to_serializable(flight)
                         data["_query_meta"] = {
                             "search_name": search_name,
                             "outbound_date": outbound_date,
-                            "return_date": None,
-                            "origin": origin,
-                            "destination": destination,
-                            "trip": "one-way",
+                            "return_date": return_date,
+                            "origin": current_origin,
+                            "destination": current_destination,
+                            "query_origin": origin,
+                            "query_destination": destination,
+                            "trip": "round-trip",
                             "currency": currency,
                             "seat": seat,
                             "target_price": target_price,
@@ -381,141 +471,94 @@ def fetch_flights_for_date_pairs(
             except (UpstreamScrapeError, AttributeError, TypeError, IndexError, ValueError, KeyError) as exc:
                 stats.failed_queries += 1
                 logger.warning(
-                    "One-way outbound flight query failed; continuing remaining dates",
+                    "Round-trip flight query failed; continuing remaining date pairs",
                     extra={
                         "json_fields": {
                             "event": "flight_query_failed",
                             "search_name": search_name,
-                            "origin": origin,
-                            "destination": destination,
+                            "origin": current_origin,
+                            "destination": current_destination,
                             "outbound_date": outbound_date,
-                            "return_date": None,
-                            "trip": "one-way",
+                            "return_date": return_date,
+                            "trip": "round-trip",
                             "error_type": type(exc).__name__,
                             "error": str(exc),
                         }
                     },
                 )
-            continue
 
-        # 1. Fetch round-trip options (raw)
-        stats.total_logical_queries += 1
-        rt_query = create_query(
-            flights=[
-                FlightQuery(date=outbound_date, from_airport=origin, to_airport=destination, max_stops=max_stops),
-                FlightQuery(date=return_date, from_airport=destination, to_airport=origin, max_stops=max_stops),
-            ],
-            trip="round-trip",
-            seat=seat,
-            currency=currency,
-            max_stops=max_stops,
-            passengers=Passengers(adults=adults),
-        )
-        try:
-            rt_flights = get_flights(rt_query, integration=active_integration)
-            if not rt_flights:
-                stats.no_flights_queries += 1
+            # 2. Fetch return leg options (raw), deduplicated per unique (origin, destination, return_date)
+            stats.total_logical_queries += 1
+            cache_key = (current_destination, current_origin, return_date)
+            if cache_key in return_cache:
+                stats.cached_return_queries += 1
+                cached_state, cached_records = return_cache[cache_key]
             else:
-                stats.succeeded_queries += 1
-                for flight in rt_flights:
-                    data = _to_serializable(flight)
-                    data["_query_meta"] = {
+                ret_query = create_query(
+                    flights=[
+                        FlightQuery(
+                            date=return_date,
+                            from_airport=current_destination,
+                            to_airport=current_origin,
+                            max_stops=max_stops,
+                        ),
+                    ],
+                    trip="one-way",
+                    seat=seat,
+                    currency=currency,
+                    max_stops=max_stops,
+                    passengers=Passengers(adults=adults),
+                )
+                try:
+                    ret_flights = get_flights(ret_query, integration=active_integration)
+                    serialized_ret = [_to_serializable(flight) for flight in ret_flights]
+                    if not serialized_ret:
+                        stats.no_flights_queries += 1
+                        cached_state, cached_records = "not_found", []
+                    else:
+                        stats.succeeded_queries += 1
+                        cached_state, cached_records = "ok", serialized_ret
+                except FlightsNotFound:
+                    stats.no_flights_queries += 1
+                    cached_state, cached_records = "not_found", []
+                except (UpstreamScrapeError, AttributeError, TypeError, IndexError, ValueError, KeyError) as exc:
+                    stats.failed_queries += 1
+                    cached_state, cached_records = "failed", []
+                    logger.warning(
+                        "One-way return flight query failed; continuing remaining date pairs",
+                        extra={
+                            "json_fields": {
+                                "event": "flight_query_failed",
+                                "search_name": search_name,
+                                "origin": current_destination,
+                                "destination": current_origin,
+                                "outbound_date": outbound_date,
+                                "return_date": return_date,
+                                "trip": "one-way",
+                                "error_type": type(exc).__name__,
+                                "error": str(exc),
+                            }
+                        },
+                    )
+                return_cache[cache_key] = (cached_state, cached_records)
+
+            if cached_state == "ok":
+                for base_record in cached_records:
+                    record = copy.deepcopy(base_record)
+                    record["_query_meta"] = {
                         "search_name": search_name,
                         "outbound_date": outbound_date,
                         "return_date": return_date,
-                        "origin": origin,
-                        "destination": destination,
-                        "trip": "round-trip",
+                        "origin": current_destination,
+                        "destination": current_origin,
+                        "query_origin": origin,
+                        "query_destination": destination,
+                        "trip": "one-way",
                         "currency": currency,
                         "seat": seat,
                         "target_price": target_price,
                     }
-                    raw_results.append(data)
-        except FlightsNotFound:
-            stats.no_flights_queries += 1
-        except (UpstreamScrapeError, AttributeError, TypeError, IndexError, ValueError, KeyError) as exc:
-            stats.failed_queries += 1
-            logger.warning(
-                "Round-trip flight query failed; continuing remaining date pairs",
-                extra={
-                    "json_fields": {
-                        "event": "flight_query_failed",
-                        "search_name": search_name,
-                        "origin": origin,
-                        "destination": destination,
-                        "outbound_date": outbound_date,
-                        "return_date": return_date,
-                        "trip": "round-trip",
-                        "error_type": type(exc).__name__,
-                        "error": str(exc),
-                    }
-                },
-            )
-
-        # 2. Fetch return leg options (raw), deduplicated per unique return_date
-        stats.total_logical_queries += 1
-        if return_date in return_cache:
-            stats.cached_return_queries += 1
-            cached_state, cached_records = return_cache[return_date]
-        else:
-            ret_query = create_query(
-                flights=[
-                    FlightQuery(date=return_date, from_airport=destination, to_airport=origin, max_stops=max_stops),
-                ],
-                trip="one-way",
-                seat=seat,
-                currency=currency,
-                max_stops=max_stops,
-                passengers=Passengers(adults=adults),
-            )
-            try:
-                ret_flights = get_flights(ret_query, integration=active_integration)
-                serialized_ret = [_to_serializable(flight) for flight in ret_flights]
-                if not serialized_ret:
-                    stats.no_flights_queries += 1
-                    cached_state, cached_records = "not_found", []
-                else:
-                    stats.succeeded_queries += 1
-                    cached_state, cached_records = "ok", serialized_ret
-            except FlightsNotFound:
-                stats.no_flights_queries += 1
-                cached_state, cached_records = "not_found", []
-            except (UpstreamScrapeError, AttributeError, TypeError, IndexError, ValueError, KeyError) as exc:
-                stats.failed_queries += 1
-                cached_state, cached_records = "failed", []
-                logger.warning(
-                    "One-way return flight query failed; continuing remaining date pairs",
-                    extra={
-                        "json_fields": {
-                            "event": "flight_query_failed",
-                            "search_name": search_name,
-                            "origin": destination,
-                            "destination": origin,
-                            "outbound_date": outbound_date,
-                            "return_date": return_date,
-                            "trip": "one-way",
-                            "error_type": type(exc).__name__,
-                            "error": str(exc),
-                        }
-                    },
-                )
-            return_cache[return_date] = (cached_state, cached_records)
-
-        if cached_state == "ok":
-            for base_record in cached_records:
-                record = copy.deepcopy(base_record)
-                record["_query_meta"] = {
-                    "search_name": search_name,
-                    "outbound_date": outbound_date,
-                    "return_date": return_date,
-                    "origin": destination,
-                    "destination": origin,
-                    "trip": "one-way",
-                    "currency": currency,
-                    "seat": seat,
-                    "target_price": target_price,
-                }
-                raw_results.append(record)
+                    raw_results.append(record)
 
     stats.http_requests_attempted = getattr(active_integration, "http_requests_attempted", 0)
 

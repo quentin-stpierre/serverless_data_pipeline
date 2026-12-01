@@ -37,7 +37,7 @@ main:
           args:
             url: ${function_uri}
             body: $${input_payload}
-            timeout: 310
+            timeout: 910
             auth:
               type: OIDC
           result: scrape_result

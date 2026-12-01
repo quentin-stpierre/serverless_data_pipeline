@@ -15,6 +15,8 @@ WITH base_records AS (
     -- Extract itinerary dimensions from flights array and query metadata
     COALESCE(flights[SAFE_OFFSET(0)].from_airport.code, _query_meta.origin) AS origin_airport,
     COALESCE(flights[SAFE_OFFSET(0)].to_airport.code, _query_meta.destination) AS destination_airport,
+    COALESCE(_query_meta.query_origin, _query_meta.origin) AS query_origin,
+    COALESCE(_query_meta.query_destination, _query_meta.destination) AS query_destination,
     PARSE_DATE('%Y-%m-%d', _query_meta.outbound_date) AS outbound_date,
     SAFE.PARSE_DATE('%Y-%m-%d', _query_meta.return_date) AS return_date,
     ARRAY_TO_STRING(airlines, ', ') AS airlines,
@@ -89,6 +91,8 @@ enriched_source AS (
     b.search_name,
     b.origin_airport,
     b.destination_airport,
+    b.query_origin,
+    b.query_destination,
     b.outbound_date,
     b.return_date,
     b.airlines,
