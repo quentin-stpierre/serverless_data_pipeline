@@ -13,11 +13,11 @@ flight_searches = {
     schedule           = "0 8 * * *"
     origin             = "BRU"
     destination        = "YUL"
-    start_date         = "2027-07-01"
+    start_date         = "2027-09-03"
     trip_length        = 24
     flexibility_window = 2
     trip_type          = "round-trip"
-    target_price       = 600
+    target_price       = 550
     alert_email        = "quentin.st-pierre@devoteam.com"
     currency           = "EUR"
     seat               = "economy"
@@ -25,14 +25,16 @@ flight_searches = {
   }
   mexico = {
     schedule           = "0 8 * * *"
-    origin             = "BRU"
-    destination        = "MEX"
-    start_date         = "2027-05-01"
-    flexibility_window = 2
+    origin             = "MAD"
+    destination        = "GUA"
+    start_date         = "2027-02-22"
+    flexibility_window = 6
     trip_type          = "one-way"
-    alert_email        = "quentin.st-pierre@devoteam.com"
+    target_price       = 410
+    alert_email        = "julia.czapp@gmail.com"
     currency           = "EUR"
     seat               = "economy"
+    max_stops          = 0
   }
 }
 
