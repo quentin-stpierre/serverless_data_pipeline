@@ -23,10 +23,10 @@ flight_searches = {
     seat               = "economy"
     max_stops          = 0
   }
-  mexico = {
+  madrid_guatemala = {
     schedule           = "0 8 * * *"
     origin             = "MAD"
-    destination        = "GUA"
+    destination        = "Guatemala"
     start_date         = "2027-02-22"
     flexibility_window = 6
     trip_type          = "one-way"
@@ -35,6 +35,18 @@ flight_searches = {
     currency           = "EUR"
     seat               = "economy"
     max_stops          = 0
+  }
+  poland_guatemala = {
+    schedule           = "0 8 * * *"
+    origin             = "Poland"
+    destination        = "Guatemala"
+    start_date         = "2027-02-22"
+    flexibility_window = 6
+    trip_type          = "one-way"
+    target_price       = 500
+    alert_email        = "julia.czapp@gmail.com"
+    currency           = "EUR"
+    seat               = "economy"
   }
 }
 

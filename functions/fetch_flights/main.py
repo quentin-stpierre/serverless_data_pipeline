@@ -19,6 +19,7 @@ from fast_flights_scraper import (
     generate_flexible_date_pairs,
     upload_raw_data_to_gcs,
 )
+from location_resolver import LocationResolutionError, resolve_location
 from logging_utils import configure_logging, request_logging_context
 
 configure_logging()
@@ -156,16 +157,35 @@ def validate_request_params(request_json: Any) -> dict[str, Any]:
         )
 
     raw_origin = _coalesce(request_json, "origin", "BRU")
-    if not isinstance(raw_origin, str) or not _IATA_CODE_RE.fullmatch(raw_origin.strip().upper()):
-        raise ValidationError("Parameter 'origin' must be a 3-letter IATA airport code")
-    origin = raw_origin.strip().upper()
+    if not isinstance(raw_origin, str):
+        raise ValidationError("Parameter 'origin' must be a string")
+    try:
+        resolved_origin = resolve_location(raw_origin)
+    except LocationResolutionError as exc:
+        raise ValidationError(f"Parameter 'origin' invalid: {exc}") from exc
+    origin = resolved_origin.raw_input.strip()
+    if len(origin) <= 3:
+        origin = origin.upper()
 
     raw_destination = _coalesce(request_json, "destination", "YUL")
-    if not isinstance(raw_destination, str) or not _IATA_CODE_RE.fullmatch(raw_destination.strip().upper()):
-        raise ValidationError("Parameter 'destination' must be a 3-letter IATA airport code")
-    destination = raw_destination.strip().upper()
+    if not isinstance(raw_destination, str):
+        raise ValidationError("Parameter 'destination' must be a string")
+    try:
+        resolved_destination = resolve_location(raw_destination)
+    except LocationResolutionError as exc:
+        raise ValidationError(f"Parameter 'destination' invalid: {exc}") from exc
+    destination = resolved_destination.raw_input.strip()
+    if len(destination) <= 3:
+        destination = destination.upper()
 
-    if origin == destination:
+    if origin.upper() == destination.upper():
+        raise ValidationError("Parameters 'origin' and 'destination' must be different")
+
+    if (
+        len(resolved_origin.airports) == 1
+        and len(resolved_destination.airports) == 1
+        and resolved_origin.airports[0] == resolved_destination.airports[0]
+    ):
         raise ValidationError("Parameters 'origin' and 'destination' must be different airports")
 
     raw_seat = _coalesce(request_json, "seat", "economy")
@@ -189,6 +209,8 @@ def validate_request_params(request_json: Any) -> dict[str, Any]:
         "flexibility_window": flexibility_window,
         "origin": origin,
         "destination": destination,
+        "origin_airports": resolved_origin.airports,
+        "destination_airports": resolved_destination.airports,
         "seat": seat,
         "currency": currency,
         "adults": adults,
@@ -269,6 +291,8 @@ def fetch_flights(request: Any):
                 date_pairs=date_pairs,
                 origin=params["origin"],
                 destination=params["destination"],
+                origin_airports=params.get("origin_airports"),
+                destination_airports=params.get("destination_airports"),
                 seat=params["seat"],
                 currency=params["currency"],
                 adults=params["adults"],

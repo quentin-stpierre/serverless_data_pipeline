@@ -41,6 +41,7 @@ from logging_utils import (  # noqa: E402
 )
 import main as fetch_flights_main  # noqa: E402
 from main import ValidationError, fetch_flights, validate_request_params  # noqa: E402
+from location_resolver import LocationResolutionError, resolve_location  # noqa: E402
 
 
 VALID_FLIGHTS_HTML = (
@@ -522,6 +523,8 @@ def test_validate_request_params_none_safe_defaults() -> None:
         "flexibility_window": 1,
         "origin": "BRU",
         "destination": "YUL",
+        "origin_airports": ["BRU"],
+        "destination_airports": ["YUL"],
         "seat": "economy",
         "currency": "EUR",
         "adults": 1,
@@ -785,3 +788,153 @@ def test_fetch_flights_end_to_end_success_returns_200_json(
         "target_price": None,
     }
     assert body["scrape_stats"] == fake_stats.to_dict()
+
+
+# ---------------------------------------------------------------------------
+# 4. Location Resolution & Multi-Airport / Country Search Tests
+# ---------------------------------------------------------------------------
+
+
+def test_resolve_location_specific_airport() -> None:
+    res = resolve_location("BRU")
+    assert res.location_type == "AIRPORT"
+    assert res.airports == ["BRU"]
+    assert res.raw_input == "BRU"
+
+    res_lower = resolve_location("yul")
+    assert res_lower.location_type == "AIRPORT"
+    assert res_lower.airports == ["YUL"]
+
+
+def test_resolve_location_metro_code() -> None:
+    res_nyc = resolve_location("NYC")
+    assert res_nyc.location_type == "METRO"
+    assert res_nyc.airports == ["NYC"]
+
+    res_lon = resolve_location("lon")
+    assert res_lon.location_type == "METRO"
+    assert res_lon.airports == ["LON"]
+
+
+def test_resolve_location_country_iso2_and_name() -> None:
+    res_it = resolve_location("IT")
+    assert res_it.location_type == "COUNTRY"
+    assert res_it.country_code == "IT"
+    assert "FCO" in res_it.airports
+    assert "MXP" in res_it.airports
+    assert len(res_it.airports) >= 50
+
+    res_italy = resolve_location("Italy")
+    assert res_italy.location_type == "COUNTRY"
+    assert res_italy.airports == res_it.airports
+    assert res_italy.country_code == "IT"
+
+    res_be = resolve_location("Belgium")
+    assert res_be.location_type == "COUNTRY"
+    assert "BRU" in res_be.airports
+    assert "CRL" in res_be.airports
+
+
+def test_resolve_location_invalid_inputs() -> None:
+    for bad in ["", "   ", "123", "IT123", "NONEXISTENTLAND"]:
+        with pytest.raises(LocationResolutionError):
+            resolve_location(bad)
+
+
+def test_validate_request_params_country_destination() -> None:
+    normalized = validate_request_params({
+        "origin": "BRU",
+        "destination": "Italy",
+        "search_name": "italy_trip",
+    })
+    assert normalized["origin"] == "BRU"
+    assert normalized["destination"] == "Italy"
+    assert normalized["origin_airports"] == ["BRU"]
+    assert "FCO" in normalized["destination_airports"]
+    assert "MXP" in normalized["destination_airports"]
+    assert len(normalized["destination_airports"]) >= 50
+
+
+def test_fetch_flights_for_date_pairs_multi_airport_execution(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    queries_made: list[tuple[str, str]] = []
+
+    def fake_get_flights(query: Any, integration: Any = None) -> list[Any]:
+        orig = query.flight_data[0].from_airport.airport
+        dest = query.flight_data[0].to_airport.airport
+        queries_made.append((orig, dest))
+        return [
+            {
+                "flight_number": f"{orig}-{dest}-101",
+                "price": 150.0,
+                "airline": "SN",
+                "flights": [{"from_airport": {"code": orig}, "to_airport": {"code": dest}}],
+            }
+        ]
+
+    import fast_flights_scraper
+    monkeypatch.setattr(fast_flights_scraper, "get_flights", fake_get_flights)
+
+    fake_integration = ConsentAwareFetchIntegration(consent_cookie="test-cookie")
+    results = fetch_flights_for_date_pairs(
+        date_pairs=[("2027-06-01", "2027-06-15")],
+        origin="BRU",
+        destination="IT",
+        origin_airports=["BRU"],
+        destination_airports=["FCO", "MXP"],
+        trip_type="round-trip",
+        integration=fake_integration,
+    )
+
+    # 2 destination airports -> queries for both FCO and MXP
+    assert len(results) > 0
+    queried_dests = {dest for orig, dest in queries_made}
+    assert "FCO" in queried_dests
+    assert "MXP" in queried_dests
+
+    # Check that _query_meta retains both physical airport and country input
+    fco_records = [r for r in results if r["_query_meta"]["destination"] == "FCO"]
+    assert len(fco_records) > 0
+    assert fco_records[0]["_query_meta"]["query_destination"] == "IT"
+    assert fco_records[0]["_query_meta"]["query_origin"] == "BRU"
+
+
+def test_fetch_flights_domestic_country_same_airport_filtered(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    queries_made: list[tuple[str, str]] = []
+
+    def fake_get_flights(query: Any, integration: Any = None) -> list[Any]:
+        orig = query.flight_data[0].from_airport.airport
+        dest = query.flight_data[0].to_airport.airport
+        queries_made.append((orig, dest))
+        return [
+            {
+                "flight_number": f"{orig}-{dest}-202",
+                "price": 80.0,
+                "airline": "SN",
+                "flights": [{"from_airport": {"code": orig}, "to_airport": {"code": dest}}],
+            }
+        ]
+
+    import fast_flights_scraper
+    monkeypatch.setattr(fast_flights_scraper, "get_flights", fake_get_flights)
+
+    fake_integration = ConsentAwareFetchIntegration(consent_cookie="test-cookie")
+    results = fetch_flights_for_date_pairs(
+        date_pairs=[("2027-06-01", "2027-06-15")],
+        origin="BRU",
+        destination="Belgium",
+        origin_airports=["BRU"],
+        destination_airports=["BRU", "CRL", "LGG"],
+        trip_type="round-trip",
+        integration=fake_integration,
+    )
+
+    assert len(results) > 0
+    queried_pairs = set(queries_made)
+    # Ensure BRU -> BRU was filtered out
+    assert ("BRU", "BRU") not in queried_pairs
+    assert ("BRU", "CRL") in queried_pairs
+    assert ("BRU", "LGG") in queried_pairs
