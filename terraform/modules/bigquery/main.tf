@@ -240,6 +240,8 @@ resource "google_bigquery_table" "table" {
       { "name": "return_date", "type": "STRING", "mode": "NULLABLE" },
       { "name": "origin", "type": "STRING", "mode": "NULLABLE" },
       { "name": "destination", "type": "STRING", "mode": "NULLABLE" },
+      { "name": "query_origin", "type": "STRING", "mode": "NULLABLE" },
+      { "name": "query_destination", "type": "STRING", "mode": "NULLABLE" },
       { "name": "trip", "type": "STRING", "mode": "NULLABLE" },
       { "name": "currency", "type": "STRING", "mode": "NULLABLE" },
       { "name": "seat", "type": "STRING", "mode": "NULLABLE" },
