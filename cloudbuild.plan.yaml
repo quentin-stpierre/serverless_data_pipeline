@@ -12,7 +12,7 @@ steps:
         cd /workspace
 
         TF_HASH=$$(
-          find terraform functions -type f \
+          find terraform functions scripts -type f \
             ! -path '*/.terraform/*' \
             ! -path '*/__pycache__/*' \
             ! -path '*/.venv/*' \
@@ -47,3 +47,13 @@ steps:
         TF_HASH=$$(cat /workspace/tf_hash.txt)
         gsutil cp /workspace/plan_bundle.tar.gz gs://${_PLAN_BUCKET}/plans/$${TF_HASH}.tar.gz
         echo "Uploaded plan bundle for hash $${TF_HASH}"
+
+  - name: 'python:3.11-slim'
+    entrypoint: 'sh'
+    args:
+      - '-c'
+      - |
+        set -eu
+        cd /workspace
+        pip install --no-cache-dir --quiet google-cloud-storage google-cloud-bigquery
+        python scripts/reconcile_flight_data.py --dry-run

@@ -38,7 +38,7 @@ flight_searches = {
   }
   poland_guatemala = {
     schedule           = "0 8 * * *"
-    origin             = "Poland"
+    origin             = "PL"
     destination        = "GUA"
     start_date         = "2027-02-22"
     flexibility_window = 6

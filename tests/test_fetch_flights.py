@@ -816,7 +816,7 @@ def test_resolve_location_metro_code() -> None:
     assert res_lon.airports == ["LON"]
 
 
-def test_resolve_location_country_iso2_and_name() -> None:
+def test_resolve_location_country_iso2() -> None:
     res_it = resolve_location("IT")
     assert res_it.location_type == "COUNTRY"
     assert res_it.country_code == "IT"
@@ -824,15 +824,29 @@ def test_resolve_location_country_iso2_and_name() -> None:
     assert "MXP" in res_it.airports
     assert len(res_it.airports) >= 50
 
-    res_italy = resolve_location("Italy")
-    assert res_italy.location_type == "COUNTRY"
-    assert res_italy.airports == res_it.airports
-    assert res_italy.country_code == "IT"
+    res_pl = resolve_location("pl")  # case-insensitive
+    assert res_pl.location_type == "COUNTRY"
+    assert res_pl.country_code == "PL"
+    assert "WAW" in res_pl.airports
+    assert "KRK" in res_pl.airports
 
-    res_be = resolve_location("Belgium")
+    res_be = resolve_location("BE")
     assert res_be.location_type == "COUNTRY"
+    assert res_be.country_code == "BE"
     assert "BRU" in res_be.airports
     assert "CRL" in res_be.airports
+
+
+def test_resolve_location_rejects_country_names() -> None:
+    # Full country names must be rejected with an informative error instructing to use a 2-letter country code
+    with pytest.raises(LocationResolutionError, match=r"Country names \('Italy'\) are not supported"):
+        resolve_location("Italy")
+
+    with pytest.raises(LocationResolutionError, match=r"Country names \('Poland'\) are not supported"):
+        resolve_location("Poland")
+
+    with pytest.raises(LocationResolutionError, match=r"Country names \('Belgium'\) are not supported"):
+        resolve_location("Belgium")
 
 
 def test_resolve_location_invalid_inputs() -> None:
@@ -844,11 +858,11 @@ def test_resolve_location_invalid_inputs() -> None:
 def test_validate_request_params_country_destination() -> None:
     normalized = validate_request_params({
         "origin": "BRU",
-        "destination": "Italy",
+        "destination": "IT",
         "search_name": "italy_trip",
     })
     assert normalized["origin"] == "BRU"
-    assert normalized["destination"] == "Italy"
+    assert normalized["destination"] == "IT"
     assert normalized["origin_airports"] == ["BRU"]
     assert "FCO" in normalized["destination_airports"]
     assert "MXP" in normalized["destination_airports"]
@@ -925,7 +939,7 @@ def test_fetch_flights_domestic_country_same_airport_filtered(
     results = fetch_flights_for_date_pairs(
         date_pairs=[("2027-06-01", "2027-06-15")],
         origin="BRU",
-        destination="Belgium",
+        destination="BE",
         origin_airports=["BRU"],
         destination_airports=["BRU", "CRL", "LGG"],
         trip_type="round-trip",
