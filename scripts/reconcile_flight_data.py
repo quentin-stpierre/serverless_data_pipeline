@@ -385,7 +385,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="BigQuery marts dataset name (default: flight_marts)",
     )
     parser.add_argument(
+        "--dry-run",
+        dest="execute",
+        action="store_false",
+        help="Preview orphaned flights without deleting (default behavior)",
+    )
+    parser.add_argument(
         "--execute",
+        dest="execute",
         action="store_true",
         default=False,
         help="Execute deletion (default is dry-run preview)",

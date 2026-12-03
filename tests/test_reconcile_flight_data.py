@@ -302,3 +302,23 @@ def test_main_cli_dry_run(tmp_path: Path):
         )
         exit_code = main(["--tfvars-path", str(tfvars_file)])
         assert exit_code == 0
+
+        exit_code_explicit_dry_run = main(["--tfvars-path", str(tfvars_file), "--dry-run"])
+        assert exit_code_explicit_dry_run == 0
+
+
+def test_main_cli_execute_flag(tmp_path: Path):
+    tfvars_file = tmp_path / "terraform.tfvars"
+    tfvars_file.write_text(SAMPLE_TFVARS)
+
+    with patch("scripts.reconcile_flight_data.run_reconciliation") as mock_run:
+        exit_code = main(["--tfvars-path", str(tfvars_file), "--execute"])
+        assert exit_code == 0
+        mock_run.assert_called_once()
+        assert mock_run.call_args.kwargs["dry_run"] is False
+
+    with patch("scripts.reconcile_flight_data.run_reconciliation") as mock_run:
+        exit_code = main(["--tfvars-path", str(tfvars_file), "--dry-run"])
+        assert exit_code == 0
+        mock_run.assert_called_once()
+        assert mock_run.call_args.kwargs["dry_run"] is True
