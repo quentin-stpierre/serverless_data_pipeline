@@ -42,3 +42,13 @@ variable "marts_dataset_id" {
   description = "The ID of the marts BigQuery dataset for low-price alert queries"
   type        = string
 }
+
+variable "web_app_service_name" {
+  description = "Cloud Run service name of the Flight Price Tracker app (for /internal/send-alert)"
+  type        = string
+}
+
+variable "web_app_uri" {
+  description = "Cloud Run service URI of the Flight Price Tracker app"
+  type        = string
+}

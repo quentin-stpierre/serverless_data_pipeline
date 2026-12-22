@@ -6,22 +6,21 @@ billing_account = "017F1D-A6D67E-93CD39"
 org_id          = "97533724144"
 folder_id       = "501022756737"
 
-# Cloud Scheduler & Flight Targets
-scheduler_sa_name = "flights-scheduler-sa"
-flight_searches = {
-  canada = {
-    schedule           = "0 8 */2 * *"
-    origin             = "BRU"
-    destination        = "YUL"
-    start_date         = "2027-07-01"
-    trip_length        = 24
-    flexibility_window = 2
-    trip_type          = "round-trip"
-    target_price       = 600
-    currency           = "EUR"
-    seat               = "economy"
-  }
-}
+# Cloud Scheduler Dispatcher (flight searches are now managed dynamically in Firestore)
+scheduler_sa_name   = "flights-scheduler-sa"
+dispatcher_schedule = "0 * * * *"
+
+# Web App & IAP
+web_app_service_name = "flight-tracker-app"
+web_app_sa_name      = "flight-tracker-app-sa"
+allowed_users = [
+  "quentin.st-pierre@devoteam.com",
+  "julia.czapp@gmail.com",
+]
+admin_emails = [
+  "quentin.st-pierre@devoteam.com",
+]
+resend_from_email = "Flight Tracker <onboarding@resend.dev>"
 
 # Workflows
 workflow_sa_name     = "flights-pipeline-sa"

@@ -26,7 +26,7 @@ variable "folder_id" {
 
 ### MONITORING ###
 variable "alert_email_address" {
-  description = "The email address to send alert notifications to"
+  description = "The email address to send workflow failure alert notifications to"
   type        = string
 }
 
@@ -58,22 +58,38 @@ variable "scheduler_sa_name" {
   type        = string
 }
 
-variable "flight_searches" {
-  description = "Map of flight search configurations to schedule"
-  type = map(object({
-    schedule           = string
-    origin             = string
-    destination        = string
-    start_date         = string
-    trip_length        = number
-    flexibility_window = number
-    trip_type          = optional(string, "")
-    target_price       = optional(number, null)
-    currency           = optional(string, "EUR")
-    seat               = optional(string, "economy")
-    adults             = optional(number, 1)
-    max_stops          = optional(number, 0)
-  }))
+variable "dispatcher_schedule" {
+  description = "Cron schedule for the single Firestore flight trackings dispatcher"
+  type        = string
+  default     = "0 * * * *"
+}
+
+### WEB APP & IAP ###
+variable "web_app_service_name" {
+  description = "Cloud Run service name for the Flight Price Tracker UI + FastAPI backend"
+  type        = string
+  default     = "flight-tracker-app"
+}
+
+variable "web_app_sa_name" {
+  description = "Service account ID for the Flight Price Tracker Cloud Run app"
+  type        = string
+  default     = "flight-tracker-app-sa"
+}
+
+variable "allowed_users" {
+  description = "Allowlisted Google user emails permitted through Cloud Run IAP"
+  type        = list(string)
+}
+
+variable "admin_emails" {
+  description = "Admin user emails permitted to view and manage all trackings"
+  type        = list(string)
+}
+
+variable "resend_from_email" {
+  description = "Sender address for Resend transactional low-price alert emails"
+  type        = string
 }
 
 ### WORKFLOWS ###

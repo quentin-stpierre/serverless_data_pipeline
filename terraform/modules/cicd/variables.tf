@@ -32,3 +32,15 @@ variable "terraform_apply_approvers" {
   description = "The list of principals that are allowed to approve the terraform apply."
   type        = list(string)
 }
+
+variable "artifact_registry_repo" {
+  description = "Artifact Registry repository ID for the web app container images"
+  type        = string
+  default     = "flight-tracker"
+}
+
+variable "web_app_service_name" {
+  description = "Cloud Run service name for the Flight Price Tracker app"
+  type        = string
+  default     = "flight-tracker-app"
+}

@@ -1,0 +1,69 @@
+# cloudbuild.app.yaml
+options:
+  logging: CLOUD_LOGGING_ONLY
+
+steps:
+  # 1. Run FastAPI backend unit tests
+  - name: 'ghcr.io/astral-sh/uv:python3.12-bookworm-slim'
+    id: 'test-api'
+    dir: 'api'
+    entrypoint: 'sh'
+    args:
+      - '-c'
+      - |
+        set -eu
+        uv sync --dev
+        uv run pytest -v
+
+  # 2. Run React/Vite frontend unit tests and typecheck
+  - name: 'node:22-alpine'
+    id: 'test-ui'
+    dir: 'ui'
+    entrypoint: 'sh'
+    args:
+      - '-c'
+      - |
+        set -eu
+        npm ci || npm install
+        npm test
+        npm run build
+
+  # 3. Build multi-stage Docker image
+  - name: 'gcr.io/cloud-builders/docker'
+    id: 'build-image'
+    waitFor: ['test-api', 'test-ui']
+    args:
+      - 'build'
+      - '-t'
+      - '${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/${_SERVICE_NAME}:${SHORT_SHA}'
+      - '-t'
+      - '${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/${_SERVICE_NAME}:latest'
+      - '.'
+
+  # 4. Push container image to Artifact Registry
+  - name: 'gcr.io/cloud-builders/docker'
+    id: 'push-image'
+    waitFor: ['build-image']
+    args:
+      - 'push'
+      - '--all-tags'
+      - '${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/${_SERVICE_NAME}'
+
+  # 5. Deploy new revision to Cloud Run
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk:slim'
+    id: 'deploy-cloud-run'
+    waitFor: ['push-image']
+    args:
+      - 'gcloud'
+      - 'run'
+      - 'deploy'
+      - '${_SERVICE_NAME}'
+      - '--project=${PROJECT_ID}'
+      - '--region=${_REGION}'
+      - '--image=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/${_SERVICE_NAME}:${SHORT_SHA}'
+      - '--quiet'
+
+substitutions:
+  _REGION: 'europe-west1'
+  _REPO: 'flight-tracker'
+  _SERVICE_NAME: 'flight-tracker-app'

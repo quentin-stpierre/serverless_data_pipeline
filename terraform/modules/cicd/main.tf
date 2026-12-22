@@ -30,6 +30,9 @@ locals {
     "roles/cloudscheduler.admin",
     "roles/dataform.admin",
     "roles/monitoring.admin",
+    "roles/datastore.owner",
+    "roles/artifactregistry.admin",
+    "roles/iap.admin",
     "roles/cloudbuild.builds.editor",
     "roles/logging.logWriter",
   ]
@@ -168,4 +171,40 @@ resource "google_project_iam_member" "terraform_apply_approvers" {
   project = var.project_id
   role    = "roles/cloudbuild.builds.approver"
   member  = each.key
+}
+
+# --- Push-to-main trigger for Flight Price Tracker UI + FastAPI app ---
+resource "google_cloudbuild_trigger" "app_deploy_trigger" {
+  name        = "flight-tracker-app-deploy"
+  description = "Run UI/API tests, build Docker image, and deploy to Cloud Run on push to main"
+  project     = var.project_id
+
+  github {
+    owner = var.github_owner
+    name  = var.github_repo
+    push {
+      branch = "^main$"
+    }
+  }
+
+  included_files = [
+    "api/**",
+    "ui/**",
+    "Dockerfile",
+    "cloudbuild.app.yaml",
+  ]
+
+  service_account = google_service_account.terraform_ci_sa.id
+  filename        = "cloudbuild.app.yaml"
+
+  substitutions = {
+    _REGION       = var.region
+    _REPO         = var.artifact_registry_repo
+    _SERVICE_NAME = var.web_app_service_name
+  }
+
+  depends_on = [
+    google_project_iam_member.terraform_ci_sa_roles,
+    google_service_account_iam_member.cloudbuild_impersonation,
+  ]
 }

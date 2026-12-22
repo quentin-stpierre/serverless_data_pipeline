@@ -6,6 +6,7 @@ main:
           - search_name: '$${default(map.get(args, "search_name"), "default")}'
           - trip_type: '$${default(map.get(args, "trip_type"), "")}'
           - target_price: '$${map.get(args, "target_price")}'
+          - alert_email: '$${map.get(args, "alert_email")}'
           - price_alert_triggered: false
 
     - scrape_flights:
@@ -126,6 +127,49 @@ main:
                       currency: $${row[13].v}
                       previous_min_price: $${row[14].v}
                       target_price: $${row[15].v}
+              - send_resend_email_if_configured:
+                  switch:
+                    - condition: '$${alert_email != null and alert_email != ""}'
+                      steps:
+                        - call_send_alert_api:
+                            try:
+                              call: http.post
+                              args:
+                                url: ${web_app_uri}/internal/send-alert
+                                auth:
+                                  type: OIDC
+                                  audience: ${web_app_uri}
+                                timeout: 30
+                                body:
+                                  search_name: $${row[0].v}
+                                  alert_email: $${alert_email}
+                                  alert_reason: $${row[1].v}
+                                  origin: $${row[2].v}
+                                  destination: $${row[3].v}
+                                  outbound_date: $${row[4].v}
+                                  return_date: $${row[5].v}
+                                  airlines: $${row[6].v}
+                                  departure_time: $${row[7].v}
+                                  outbound_duration_mins: $${row[8].v}
+                                  return_departure_time: $${row[9].v}
+                                  return_duration_mins: $${row[10].v}
+                                  trip_type: $${row[11].v}
+                                  current_price: $${row[12].v}
+                                  currency: $${row[13].v}
+                                  previous_min_price: $${row[14].v}
+                                  target_price: $${row[15].v}
+                            except:
+                              as: email_err
+                              steps:
+                                - log_email_failure:
+                                    call: sys.log
+                                    args:
+                                      severity: "WARNING"
+                                      json:
+                                        event_type: "FLIGHT_PRICE_ALERT_EMAIL_FAILED"
+                                        search_name: $${search_name}
+                                        alert_email: $${alert_email}
+                                        error: '$${default(map.get(email_err, "message"), "unknown error")}'
 
     - return_result:
         return:
