@@ -12,12 +12,13 @@ import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Sequence
+from typing import Any, Sequence
 
 logger = logging.getLogger("reconcile_flight_data")
 
 PROTECTED_SEARCH_NAMES = frozenset({"seed", "default"})
 DEFAULT_MARTS_DATASET = "flight_marts"
+DEFAULT_FIRESTORE_COLLECTION = "flight_trackings"
 
 
 class ReconciliationError(Exception):
@@ -290,6 +291,26 @@ class DataReconciler:
         return affected
 
 
+def load_active_searches_from_firestore(
+    project_id: str,
+    collection_name: str = DEFAULT_FIRESTORE_COLLECTION,
+    firestore_client: Any = None,
+) -> frozenset[str]:
+    """Load non-archived search_name keys from Cloud Firestore."""
+    client = firestore_client
+    if client is None:
+        from google.cloud import firestore
+
+        client = firestore.Client(project=project_id)
+
+    active: set[str] = set()
+    for snap in client.collection(collection_name).stream():
+        data = snap.to_dict() or {}
+        if data.get("status") != "archived":
+            active.add(str(data.get("search_name") or snap.id))
+    return frozenset(active)
+
+
 def run_reconciliation(
     tfvars_path: Path,
     project_id: str | None = None,
@@ -297,8 +318,11 @@ def run_reconciliation(
     marts_dataset: str = DEFAULT_MARTS_DATASET,
     dry_run: bool = True,
     allow_delete_all: bool = False,
+    source: str = "auto",
+    firestore_collection: str = DEFAULT_FIRESTORE_COLLECTION,
     storage_client: Any = None,
     bigquery_client: Any = None,
+    firestore_client: Any = None,
 ) -> OrphanedDataReport:
     """Execute reconciliation workflow."""
     if not tfvars_path.exists():
@@ -313,10 +337,21 @@ def run_reconciliation(
     if not resolved_bucket_name:
         raise ReconciliationError("raw_data_bucket_name could not be determined from tfvars or arguments")
 
+    if source == "firestore" or (source == "auto" and not config.active_searches):
+        active_searches = load_active_searches_from_firestore(
+            resolved_project_id,
+            collection_name=firestore_collection,
+            firestore_client=firestore_client,
+        )
+        source_label = f"Firestore ({firestore_collection})"
+    else:
+        active_searches = config.active_searches
+        source_label = "tfvars"
+
     logger.info("Project ID: %s", resolved_project_id)
     logger.info("Raw Data Bucket: %s", resolved_bucket_name)
     logger.info("Marts Dataset: %s", marts_dataset)
-    logger.info("Active searches in tfvars (%d): %s", len(config.active_searches), sorted(config.active_searches))
+    logger.info("Active searches from %s (%d): %s", source_label, len(active_searches), sorted(active_searches))
 
     reconciler = DataReconciler(
         project_id=resolved_project_id,
@@ -327,7 +362,7 @@ def run_reconciliation(
     )
 
     report = reconciler.discover_orphaned(
-        active_searches=config.active_searches,
+        active_searches=active_searches,
         allow_delete_all=allow_delete_all,
     )
 
@@ -404,6 +439,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Allow deleting all historical flight data if active searches is empty",
     )
     parser.add_argument(
+        "--source",
+        choices=("auto", "firestore", "tfvars"),
+        default="auto",
+        help="Where to read active searches from (default: auto, falls back to Firestore when tfvars has none)",
+    )
+    parser.add_argument(
         "--verbose",
         "-v",
         action="store_true",
@@ -426,6 +467,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             marts_dataset=args.marts_dataset,
             dry_run=not args.execute,
             allow_delete_all=args.allow_delete_all,
+            source=args.source,
         )
         return 0
     except ReconciliationError as e:

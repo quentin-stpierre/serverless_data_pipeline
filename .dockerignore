@@ -1,0 +1,15 @@
+.git
+.github
+.venv
+api/.venv
+api/.pytest_cache
+ui/node_modules
+ui/dist
+terraform
+functions
+definitions
+tests
+__pycache__
+*.pyc
+*.tfstate*
+*.zip

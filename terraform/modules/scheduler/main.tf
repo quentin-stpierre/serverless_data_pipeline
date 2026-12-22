@@ -4,18 +4,26 @@ resource "google_service_account" "scheduler_sa" {
   project      = var.project_id
 }
 
-resource "google_project_iam_member" "scheduler_workflow_invoker" {
-  project = var.project_id
-  role    = "roles/workflows.invoker"
-  member  = "serviceAccount:${google_service_account.scheduler_sa.email}"
+resource "google_cloud_run_v2_service_iam_member" "scheduler_run_invoker" {
+  project  = var.project_id
+  location = var.region
+  name     = var.web_app_service_name
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_service_account.scheduler_sa.email}"
 }
 
-resource "google_cloud_scheduler_job" "flight_pipeline_triggers" {
-  for_each = var.flight_searches
+resource "google_iap_web_cloud_run_service_iam_member" "scheduler_iap_accessor" {
+  project                = var.project_id
+  location               = var.region
+  cloud_run_service_name = var.web_app_service_name
+  role                   = "roles/iap.httpsResourceAccessor"
+  member                 = "serviceAccount:${google_service_account.scheduler_sa.email}"
+}
 
-  name             = "flight-trigger-${replace(each.key, "_", "-")}"
-  description      = "Trigger flight scraping workflow for ${each.key} (${each.value.origin} -> ${each.value.destination})"
-  schedule         = each.value.schedule
+resource "google_cloud_scheduler_job" "flight_dispatcher" {
+  name             = "flight-trackings-dispatcher"
+  description      = "Dispatches due Firestore flight trackings to Cloud Workflows"
+  schedule         = var.dispatcher_schedule
   time_zone        = "Europe/Brussels"
   project          = var.project_id
   region           = var.region
@@ -26,31 +34,17 @@ resource "google_cloud_scheduler_job" "flight_pipeline_triggers" {
   }
 
   http_target {
-    uri         = "https://workflowexecutions.googleapis.com/v1/projects/${var.project_id}/locations/${var.region}/workflows/${var.workflow_name}/executions"
+    uri         = "${var.web_app_uri}/internal/dispatch"
     http_method = "POST"
-    body = base64encode(jsonencode({
-      argument = jsonencode({
-        search_name        = each.key
-        origin             = each.value.origin
-        destination        = each.value.destination
-        start_date         = each.value.start_date
-        trip_length        = each.value.trip_length
-        flexibility_window = each.value.flexibility_window
-        trip_type          = each.value.trip_type
-        target_price       = each.value.target_price
-        currency           = each.value.currency
-        seat               = each.value.seat
-        adults             = each.value.adults
-        max_stops          = each.value.max_stops
-      })
-    }))
 
-    oauth_token {
+    oidc_token {
       service_account_email = google_service_account.scheduler_sa.email
+      audience              = var.web_app_uri
     }
   }
 
   depends_on = [
-    google_project_iam_member.scheduler_workflow_invoker
+    google_cloud_run_v2_service_iam_member.scheduler_run_invoker,
+    google_iap_web_cloud_run_service_iam_member.scheduler_iap_accessor,
   ]
 }

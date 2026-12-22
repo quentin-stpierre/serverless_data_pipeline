@@ -8,31 +8,23 @@ variable "region" {
   type        = string
 }
 
-variable "workflow_name" {
-  description = "The name of the Cloud Workflow to trigger"
-  type        = string
-}
-
 variable "scheduler_sa_name" {
   description = "The name of the Cloud Scheduler service account."
   type        = string
 }
 
-variable "flight_searches" {
-  description = "Map of flight search configurations to schedule"
-  type = map(object({
-    schedule           = string
-    origin             = string
-    destination        = string
-    start_date         = string
-    trip_length        = optional(number, null)
-    flexibility_window = number
-    trip_type          = optional(string, "")
-    target_price       = optional(number, null)
-    alert_email        = optional(string, null)
-    currency           = optional(string, "EUR")
-    seat               = optional(string, "economy")
-    adults             = optional(number, 1)
-    max_stops          = optional(number, null)
-  }))
+variable "web_app_service_name" {
+  description = "Cloud Run service name of the Flight Price Tracker app"
+  type        = string
+}
+
+variable "web_app_uri" {
+  description = "Cloud Run service URI of the Flight Price Tracker app"
+  type        = string
+}
+
+variable "dispatcher_schedule" {
+  description = "Cron schedule for the Firestore flight tracking dispatcher"
+  type        = string
+  default     = "0 * * * *"
 }

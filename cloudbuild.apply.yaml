@@ -51,13 +51,3 @@ steps:
         cd /workspace/terraform
         terraform init -input=false
         terraform apply -input=false /workspace/tfplan
-
-  - name: 'python:3.11-slim'
-    entrypoint: 'sh'
-    args:
-      - '-c'
-      - |
-        set -eu
-        cd /workspace
-        pip install --no-cache-dir --quiet google-cloud-storage google-cloud-bigquery
-        python scripts/reconcile_flight_data.py --execute

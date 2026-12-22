@@ -26,7 +26,7 @@ variable "folder_id" {
 
 ### MONITORING ###
 variable "alert_email_address" {
-  description = "The email address to send alert notifications to"
+  description = "The email address to send workflow failure alert notifications to"
   type        = string
 }
 
@@ -58,32 +58,38 @@ variable "scheduler_sa_name" {
   type        = string
 }
 
-variable "flight_searches" {
-  description = "Map of flight search configurations to schedule"
-  type = map(object({
-    schedule           = string
-    origin             = string
-    destination        = string
-    start_date         = string
-    trip_length        = optional(number, null)
-    flexibility_window = number
-    trip_type          = optional(string, "")
-    target_price       = optional(number, null)
-    alert_email        = optional(string, null)
-    currency           = optional(string, "EUR")
-    seat               = optional(string, "economy")
-    adults             = optional(number, 1)
-    max_stops          = optional(number, null)
-  }))
+variable "dispatcher_schedule" {
+  description = "Cron schedule for the single Firestore flight trackings dispatcher"
+  type        = string
+  default     = "0 * * * *"
+}
 
-  validation {
-    condition = alltrue([
-      for _, s in var.flight_searches :
-      contains(["", "round-trip", "one-way"], s.trip_type) &&
-      (s.trip_type == "one-way" || s.trip_length != null)
-    ])
-    error_message = "Each flight search must set trip_type to 'round-trip', 'one-way', or '' (default round-trip), and must specify trip_length unless trip_type is 'one-way'."
-  }
+### WEB APP & IAP ###
+variable "web_app_service_name" {
+  description = "Cloud Run service name for the Flight Price Tracker UI + FastAPI backend"
+  type        = string
+  default     = "flight-tracker-app"
+}
+
+variable "web_app_sa_name" {
+  description = "Service account ID for the Flight Price Tracker Cloud Run app"
+  type        = string
+  default     = "flight-tracker-app-sa"
+}
+
+variable "allowed_users" {
+  description = "Allowlisted Google user emails permitted through Cloud Run IAP"
+  type        = list(string)
+}
+
+variable "admin_emails" {
+  description = "Admin user emails permitted to view and manage all trackings"
+  type        = list(string)
+}
+
+variable "resend_from_email" {
+  description = "Sender address for Resend transactional low-price alert emails"
+  type        = string
 }
 
 ### WORKFLOWS ###

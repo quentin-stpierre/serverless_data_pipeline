@@ -219,3 +219,7 @@ _override.tf.json
 .terraformrc
 terraform.rc
 *.zip
+
+# Node.js / Frontend
+node_modules/
+ui/dist/
