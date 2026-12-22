@@ -85,10 +85,11 @@ locals {
 
 # Cloud Run v2 Service with Native IAP enabled
 resource "google_cloud_run_v2_service" "app" {
-  project     = var.project_id
-  name        = var.service_name
-  location    = var.region
-  iap_enabled = true
+  project             = var.project_id
+  name                = var.service_name
+  location            = var.region
+  iap_enabled         = true
+  deletion_protection = false
 
   template {
     service_account = google_service_account.app_sa.email
