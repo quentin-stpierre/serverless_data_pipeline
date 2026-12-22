@@ -9,14 +9,69 @@ main:
           - alert_email: '$${map.get(args, "alert_email")}'
           - price_alert_triggered: false
 
-    - scrape_flights:
-        call: http.post
+    - log_scrape_start:
+        call: sys.log
         args:
-          url: ${function_uri}
-          body: $${args}
-          auth:
-            type: OIDC
-        result: scrape_result
+          severity: "INFO"
+          json:
+            message: '$${"Starting flight scrape for " + string(search_name) + " (" + string(origin) + " -> " + string(destination) + ")"}'
+            event_type: "FLIGHT_SCRAPE_STARTED"
+            search_name: $${search_name}
+            origin: $${origin}
+            destination: $${destination}
+            start_date: $${start_date}
+            trip_length: $${trip_length}
+            flexibility_window: $${flexibility_window}
+            trip_type: $${trip_type}
+
+    - scrape_flights:
+        try:
+          call: http.post
+          args:
+            url: ${function_uri}
+            body: $${input_payload}
+            timeout: 910
+            auth:
+              type: OIDC
+          result: scrape_result
+        retry:
+          predicate: $${should_retry_scrape}
+          max_retries: 3
+          backoff:
+            initial_delay: 5
+            max_delay: 30
+            multiplier: 2
+        except:
+          as: e
+          steps:
+            - log_scrape_failed:
+                call: sys.log
+                args:
+                  severity: "ERROR"
+                  json:
+                    message: '$${"Flight scrape failed after retries for " + string(search_name) + ": " + default(map.get(e, "message"), "unknown error")}'
+                    event_type: "FLIGHT_SCRAPE_FAILED"
+                    search_name: $${search_name}
+                    origin: $${origin}
+                    destination: $${destination}
+                    error_code: '$${map.get(e, "code")}'
+                    error_tags: '$${default(map.get(e, "tags"), [])}'
+                    error_body: '$${map.get(e, "body")}'
+            - rethrow_scrape_error:
+                raise: $${e}
+
+    - log_scrape_complete:
+        call: sys.log
+        args:
+          severity: "INFO"
+          json:
+            message: '$${"Flight scrape completed successfully for " + string(search_name)}'
+            event_type: "FLIGHT_SCRAPE_COMPLETED"
+            search_name: $${search_name}
+            origin: $${origin}
+            destination: $${destination}
+            records_count: '$${map.get(scrape_result.body, "records_count")}'
+            gcs_uri: '$${map.get(scrape_result.body, "gcs_uri")}'
 
     - compile_dataform:
         call: http.post
@@ -26,45 +81,22 @@ main:
             type: OAuth2
           body:
             gitCommitish: "main"
-            codeCompilationConfig:
-              vars:
-                search_name: $${search_name}
-                trip_type: $${trip_type}
-                target_price: '$${if(target_price != null, string(target_price), "")}'
         result: compilation_result
 
-    - invoke_dataform:
-        call: http.post
-        args:
-          url: https://dataform.googleapis.com/v1beta1/projects/${project_id}/locations/${region}/repositories/${dataform_repo_name}/workflowInvocations
-          auth:
-            type: OAuth2
-          body:
-            compilationResult: $${compilation_result.body.name}
-            invocationConfig:
-              serviceAccount: "${dataform_runner_sa_email}"
-        result: invocation_result
-
-    - poll_dataform_status:
-        call: http.get
-        args:
-          url: '$${"https://dataform.googleapis.com/v1beta1/" + invocation_result.body.name}'
-          auth:
-            type: OAuth2
-        result: invocation_status
-
-    - check_dataform_status:
-        switch:
-          - condition: '$${invocation_status.body.state == "RUNNING"}'
-            steps:
-              - wait_before_poll:
-                  call: sys.sleep
-                  args:
-                    seconds: 5
-              - retry_poll:
-                  next: poll_dataform_status
-          - condition: '$${invocation_status.body.state != "SUCCEEDED"}'
-            raise: '$${"Dataform workflow invocation failed with state: " + invocation_status.body.state}'
+    - run_dataform:
+        try:
+          call: execute_dataform_invocation
+          args:
+            compilation_result_name: $${compilation_result.body.name}
+            full_refresh: $${full_refresh}
+          result: invocation_result
+        retry:
+          predicate: $${should_retry_dataform}
+          max_retries: 3
+          backoff:
+            initial_delay: 10
+            max_delay: 60
+            multiplier: 2
 
     - query_price_alerts:
         call: http.post
@@ -74,6 +106,7 @@ main:
             type: OAuth2
           body:
             useLegacySql: false
+            parameterMode: "NAMED"
             query: |
               SELECT
                 search_name,
@@ -93,8 +126,14 @@ main:
                 COALESCE(CAST(prev_min_price AS STRING), 'N/A') AS prev_min_price,
                 COALESCE(CAST(target_price AS STRING), 'N/A') AS target_price
               FROM `${project_id}.flight_marts.mart_price_alerts`
-              WHERE should_alert = TRUE AND search_name = '$${search_name}'
+              WHERE should_alert = TRUE AND search_name = @search_name
               LIMIT 1
+            queryParameters:
+              - name: "search_name"
+                parameterType:
+                  type: "STRING"
+                parameterValue:
+                  value: $${search_name}
         result: bq_result
 
     - emit_alert_if_needed:
@@ -176,3 +215,84 @@ main:
           scraper_response: $${scrape_result.body}
           dataform_invocation: $${invocation_result.body.name}
           price_alert_triggered: $${price_alert_triggered}
+
+should_retry_scrape:
+  params: [e]
+  steps:
+    - extract_error_fields:
+        assign:
+          - error_code: '$${default(map.get(e, "code"), 0)}'
+          - error_tags: '$${default(map.get(e, "tags"), [])}'
+    - check_retryable:
+        switch:
+          - condition: '$${error_code in [429, 500, 502, 503, 504]}'
+            return: true
+          - condition: '$${"ConnectionError" in error_tags or "TimeoutError" in error_tags}'
+            return: true
+    - do_not_retry:
+        return: false
+
+execute_dataform_invocation:
+  params: [compilation_result_name, full_refresh]
+  steps:
+    - invoke_dataform:
+        call: http.post
+        args:
+          url: https://dataform.googleapis.com/v1beta1/projects/${project_id}/locations/${region}/repositories/${dataform_repo_name}/workflowInvocations
+          auth:
+            type: OAuth2
+          body:
+            compilationResult: $${compilation_result_name}
+            invocationConfig:
+              serviceAccount: "${dataform_runner_sa_email}"
+              fullyRefreshIncrementalTablesEnabled: $${full_refresh}
+        result: invocation_result
+
+    - poll_dataform_status:
+        call: http.get
+        args:
+          url: '$${"https://dataform.googleapis.com/v1beta1/" + invocation_result.body.name}'
+          auth:
+            type: OAuth2
+        result: invocation_status
+
+    - check_dataform_status:
+        switch:
+          - condition: '$${invocation_status.body.state == "RUNNING"}'
+            steps:
+              - wait_before_poll:
+                  call: sys.sleep
+                  args:
+                    seconds: 5
+              - retry_poll:
+                  next: poll_dataform_status
+          - condition: '$${invocation_status.body.state != "SUCCEEDED"}'
+            steps:
+              - build_dataform_error:
+                  assign:
+                    - dataform_error:
+                        message: '$${"Dataform workflow invocation failed with state: " + invocation_status.body.state}'
+                        tags: ["DataformInvocationError"]
+              - raise_dataform_error:
+                  raise: $${dataform_error}
+
+    - return_invocation:
+        return: $${invocation_result}
+
+should_retry_dataform:
+  params: [e]
+  steps:
+    - extract_error_fields:
+        assign:
+          - error_code: '$${default(map.get(e, "code"), 0)}'
+          - error_tags: '$${default(map.get(e, "tags"), [])}'
+    - check_retryable:
+        switch:
+          - condition: '$${"DataformInvocationError" in error_tags}'
+            return: true
+          - condition: '$${error_code in [429, 500, 502, 503, 504]}'
+            return: true
+          - condition: '$${"ConnectionError" in error_tags or "TimeoutError" in error_tags}'
+            return: true
+    - do_not_retry:
+        return: false

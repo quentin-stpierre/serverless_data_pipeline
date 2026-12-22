@@ -9,7 +9,7 @@ config {
   }
 }
 
-WITH latest_staged AS (
+WITH staged_with_id AS (
   SELECT
     -- Deterministic observation key preventing duplicate entries if scraped twice on the same day
     TO_HEX(MD5(CONCAT(flight_itinerary_key, '|', CAST(scraped_at_date AS STRING)))) AS observation_id,
@@ -22,6 +22,7 @@ WITH latest_staged AS (
     DATE_DIFF(outbound_date, scraped_at_date, DAY) AS days_to_departure,
     DATE_DIFF(return_date, outbound_date, DAY) AS trip_duration_days,
     price,
+    target_price,
     currency,
     seat_class,
     trip_type,
@@ -29,6 +30,15 @@ WITH latest_staged AS (
     CURRENT_TIMESTAMP() AS recorded_at
   FROM
     ${ref("stg_google_flights")}
+),
+
+latest_staged AS (
+  SELECT
+    *
+  FROM
+    staged_with_id
+  QUALIFY
+    ROW_NUMBER() OVER (PARTITION BY observation_id ORDER BY price ASC) = 1
 )
 
 SELECT
@@ -36,4 +46,4 @@ SELECT
 FROM
   latest_staged
 
-${when(incremental(), `WHERE observation_id NOT IN (SELECT observation_id FROM ${self()})`)}
+${when(incremental(), `WHERE scraped_at_date >= DATE_SUB(CURRENT_DATE(), INTERVAL 2 DAY) AND observation_id NOT IN (SELECT observation_id FROM ${self()})`)}
