@@ -35,7 +35,7 @@ module "firestore" {
   project_id = google_project.project.project_id
   region     = var.region
 
-  depends_on = [google_project_service.services]
+  depends_on = [google_project_service.services, module.cicd]
 }
 
 module "web_app" {
@@ -53,7 +53,7 @@ module "web_app" {
   admin_emails         = var.admin_emails
   resend_from_email    = var.resend_from_email
 
-  depends_on = [google_project_service.services, module.bigquery, module.firestore]
+  depends_on = [google_project_service.services, module.cicd, module.bigquery, module.firestore]
 }
 
 module "scheduler" {
@@ -160,8 +160,8 @@ module "cicd" {
   terraform_cicd_sa         = var.terraform_cicd_sa
   cloud_build_trigger_name  = var.cloud_build_trigger_name
   terraform_apply_approvers = var.terraform_apply_approvers
-  artifact_registry_repo    = module.web_app.artifact_registry_repo
-  web_app_service_name      = module.web_app.service_name
-  depends_on                = [google_project_service.services, module.web_app]
+  artifact_registry_repo    = "flight-tracker"
+  web_app_service_name      = var.web_app_service_name
+  depends_on                = [google_project_service.services]
   region                    = var.region
 }
