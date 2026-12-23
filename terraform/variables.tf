@@ -78,8 +78,14 @@ variable "web_app_sa_name" {
 }
 
 variable "allowed_users" {
-  description = "Allowlisted Google user emails permitted through Cloud Run IAP"
+  description = "Allowlisted Google user emails permitted to sign in to the app"
   type        = list(string)
+}
+
+variable "google_oauth_client_id" {
+  description = "Google OAuth 2.0 Web Client ID for Sign in with Google"
+  type        = string
+  default     = ""
 }
 
 variable "admin_emails" {

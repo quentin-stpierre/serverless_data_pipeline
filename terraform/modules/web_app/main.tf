@@ -1,7 +1,3 @@
-data "google_project" "project" {
-  project_id = var.project_id
-}
-
 # Artifact Registry repository for the web app container images
 resource "google_artifact_registry_repository" "app_repo" {
   project       = var.project_id
@@ -72,23 +68,12 @@ resource "google_secret_manager_secret_iam_member" "app_resend_secret_accessor" 
   member    = "serviceAccount:${google_service_account.app_sa.email}"
 }
 
-# Ensure the IAP Service Agent exists in this project
-resource "google_project_service_identity" "iap_sa" {
-  provider = google-beta
-  project  = var.project_id
-  service  = "iap.googleapis.com"
-}
-
-locals {
-  iap_audience = "/projects/${data.google_project.project.number}/locations/${var.region}/services/${var.service_name}"
-}
-
-# Cloud Run v2 Service with Native IAP enabled
+# Cloud Run v2 Service (app-level Google OAuth for /api/* and OIDC SA verification for /internal/*)
 resource "google_cloud_run_v2_service" "app" {
   project             = var.project_id
   name                = var.service_name
   location            = var.region
-  iap_enabled         = true
+  iap_enabled         = false
   deletion_protection = false
 
   template {
@@ -123,12 +108,16 @@ resource "google_cloud_run_v2_service" "app" {
         value = var.workflow_name
       }
       env {
-        name  = "ADMIN_EMAILS"
-        value = join(",", var.admin_emails)
+        name  = "GOOGLE_OAUTH_CLIENT_ID"
+        value = var.google_oauth_client_id
       }
       env {
-        name  = "IAP_AUDIENCE"
-        value = local.iap_audience
+        name  = "ALLOWED_USERS"
+        value = join(",", var.allowed_users)
+      }
+      env {
+        name  = "ADMIN_EMAILS"
+        value = join(",", var.admin_emails)
       }
       env {
         name  = "ALLOWED_DISPATCHER_SAS"
@@ -179,22 +168,12 @@ resource "google_cloud_run_v2_service" "app" {
   ]
 }
 
-# Allow IAP Service Agent to invoke the Cloud Run service
-resource "google_cloud_run_v2_service_iam_member" "iap_invoker" {
+# Allow unauthenticated HTTPS requests so browsers can load the Google Sign-In page;
+# FastAPI enforces Google OAuth session auth on /api/* and OIDC SA verification on /internal/*.
+resource "google_cloud_run_v2_service_iam_member" "public_invoker" {
   project  = var.project_id
   location = var.region
   name     = google_cloud_run_v2_service.app.name
   role     = "roles/run.invoker"
-  member   = "serviceAccount:${google_project_service_identity.iap_sa.email}"
-}
-
-# Allowlisted end users granted IAP access
-resource "google_iap_web_cloud_run_service_iam_member" "allowed_users" {
-  for_each = toset(var.allowed_users)
-
-  project                = var.project_id
-  location               = var.region
-  cloud_run_service_name = google_cloud_run_v2_service.app.name
-  role                   = "roles/iap.httpsResourceAccessor"
-  member                 = "user:${each.key}"
+  member   = "allUsers"
 }

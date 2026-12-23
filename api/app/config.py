@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+import hashlib
 import os
 from pathlib import Path
 
@@ -22,14 +23,23 @@ class Settings(BaseSettings):
     workflow_name: str = Field(default="flights-data-pipeline", alias="WORKFLOW_NAME")
     timezone: str = Field(default="Europe/Brussels", alias="APP_TIMEZONE")
 
-    # Comma-separated list of admin email addresses
+    # Google OAuth 2.0 Web Client ID for Sign in with Google
+    google_oauth_client_id: str = Field(default="", alias="GOOGLE_OAUTH_CLIENT_ID")
+
+    # Comma-separated allowlist of user emails and admin emails
+    allowed_users: str = Field(
+        default="quentin.st-pierre@devoteam.com",
+        alias="ALLOWED_USERS",
+    )
     admin_emails: str = Field(
         default="quentin.st-pierre@devoteam.com",
         alias="ADMIN_EMAILS",
     )
 
-    # IAP JWT verification audience (e.g. /projects/<PROJECT_NUMBER>/locations/<REGION>/services/<SERVICE>)
-    iap_audience: str = Field(default="", alias="IAP_AUDIENCE")
+    # Signed HTTP-only session cookie settings
+    session_secret: str = Field(default="", alias="SESSION_SECRET")
+    session_cookie_name: str = Field(default="fpt_session", alias="SESSION_COOKIE_NAME")
+    session_max_age_seconds: int = Field(default=60 * 60 * 24 * 7, alias="SESSION_MAX_AGE_SECONDS")
 
     # Comma-separated allowlisted service accounts for /internal/* endpoints
     allowed_dispatcher_sas: str = Field(
@@ -72,6 +82,21 @@ class Settings(BaseSettings):
         return frozenset(
             e.strip().lower() for e in self.admin_emails.split(",") if e.strip()
         )
+
+    @property
+    def allowed_user_set(self) -> frozenset[str]:
+        users = {e.strip().lower() for e in self.allowed_users.split(",") if e.strip()}
+        return frozenset(users | self.admin_email_set)
+
+    @property
+    def effective_session_secret(self) -> bytes:
+        if self.session_secret:
+            return self.session_secret.encode("utf-8")
+        if self.resend_api_key:
+            return hashlib.sha256(
+                f"fpt-session-key:{self.resend_api_key}".encode("utf-8")
+            ).digest()
+        return hashlib.sha256(b"fpt-local-dev-session-secret").digest()
 
     @property
     def allowed_dispatcher_sa_set(self) -> frozenset[str]:

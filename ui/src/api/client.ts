@@ -50,6 +50,19 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  getAuthConfig: () => request<{ google_client_id: string }>('/api/auth/config'),
+
+  signInWithGoogle: (credential: string) =>
+    request<UserInfo>('/api/auth/google', {
+      method: 'POST',
+      body: JSON.stringify({ credential }),
+    }),
+
+  logout: () =>
+    request<{ status: string }>('/api/auth/logout', {
+      method: 'POST',
+    }),
+
   getMe: () => request<UserInfo>('/api/me'),
 
   searchLocations: (q: string, limit = 15) =>

@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.auth import get_current_user
 from app.config import get_settings
-from app.routers import executions, internal, locations, trackings
+from app.routers import auth as auth_router, executions, internal, locations, trackings
 from app.schemas import UserInfo
 
 logging.basicConfig(
@@ -37,6 +37,7 @@ def create_app() -> FastAPI:
     def get_me(user: UserInfo = Depends(get_current_user)) -> UserInfo:
         return user
 
+    app.include_router(auth_router.router)
     app.include_router(locations.router)
     app.include_router(trackings.router)
     app.include_router(executions.router)

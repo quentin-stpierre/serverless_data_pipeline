@@ -191,18 +191,22 @@ def test_env(monkeypatch):
     email_svc.send_price_alert.return_value = {"id": "msg_1"}
 
     test_settings = Settings(
+        GOOGLE_OAUTH_CLIENT_ID="test-client-id.apps.googleusercontent.com",
+        ALLOWED_USERS="quentin.st-pierre@devoteam.com,julia.czapp@gmail.com",
         ADMIN_EMAILS="quentin.st-pierre@devoteam.com",
-        IAP_AUDIENCE="/projects/123/locations/europe-west1/services/app",
+        SESSION_SECRET="unit-test-secret",
         ALLOWED_DISPATCHER_SAS="flights-scheduler-sa@p.iam.gserviceaccount.com",
         ALLOWED_ALERT_SAS="flights-pipeline-sa@p.iam.gserviceaccount.com",
         LOCAL_DEV_AUTH_BYPASS=False,
     )
 
-    def fake_verify_iap(jwt_token: str, audience: str):
-        if jwt_token == "admin-token":
-            return {"email": "quentin.st-pierre@devoteam.com"}
-        if jwt_token == "friend-token":
-            return {"email": "julia.czapp@gmail.com"}
+    def fake_verify_google(credential: str, client_id: str):
+        if credential == "admin-google-jwt":
+            return {"email": "quentin.st-pierre@devoteam.com", "email_verified": True}
+        if credential == "friend-google-jwt":
+            return {"email": "julia.czapp@gmail.com", "email_verified": True}
+        if credential == "stranger-google-jwt":
+            return {"email": "stranger@example.com", "email_verified": True}
         raise ValueError("Invalid token")
 
     def fake_verify_oidc(bearer: str, audience=None):
@@ -214,7 +218,9 @@ def test_env(monkeypatch):
             return {"email": "rogue@p.iam.gserviceaccount.com"}
         raise ValueError("Invalid OIDC")
 
-    monkeypatch.setattr(auth, "verify_iap_jwt", fake_verify_iap)
+    from app.routers import auth as auth_router_mod
+
+    monkeypatch.setattr(auth_router_mod, "verify_google_signin_token", fake_verify_google)
     monkeypatch.setattr(auth, "verify_google_oidc_token", fake_verify_oidc)
 
     app = create_app()
@@ -231,17 +237,37 @@ def test_unauthenticated_request_rejected(test_env):
     client, *_ = test_env
     assert client.get("/api/me").status_code == 401
     assert client.get("/healthz").status_code == 200
+    assert client.get("/api/auth/config").json() == {
+        "google_client_id": "test-client-id.apps.googleusercontent.com"
+    }
+    # Non-allowlisted Google user is rejected with 403
+    assert (
+        client.post("/api/auth/google", json={"credential": "stranger-google-jwt"}).status_code
+        == 403
+    )
 
 
 def test_per_user_isolation_and_admin_access(test_env):
     client, _, wf, _ = test_env
-    admin_hdr = {"X-Goog-IAP-JWT-Assertion": "admin-token"}
-    friend_hdr = {"X-Goog-IAP-JWT-Assertion": "friend-token"}
+
+    # Sign in as Admin and capture session cookie
+    login_admin = client.post("/api/auth/google", json={"credential": "admin-google-jwt"})
+    assert login_admin.status_code == 200
+    assert login_admin.json() == {"email": "quentin.st-pierre@devoteam.com", "is_admin": True}
+    admin_cookies = {"fpt_session": login_admin.cookies["fpt_session"]}
+
+    # Sign in as Friend and capture session cookie
+    login_friend = client.post("/api/auth/google", json={"credential": "friend-google-jwt"})
+    assert login_friend.status_code == 200
+    assert login_friend.json() == {"email": "julia.czapp@gmail.com", "is_admin": False}
+    friend_cookies = {"fpt_session": login_friend.cookies["fpt_session"]}
+
+    client.cookies.clear()
 
     # Admin creates 'canada'
     res = client.post(
         "/api/trackings",
-        headers=admin_hdr,
+        cookies=admin_cookies,
         json={
             "search_name": "canada",
             "origin": "BRU",
@@ -260,15 +286,15 @@ def test_per_user_isolation_and_admin_access(test_env):
     assert res.json()["owner_email"] == "quentin.st-pierre@devoteam.com"
 
     # Friend cannot see or access 'canada'
-    assert client.get("/api/trackings", headers=friend_hdr).json() == []
-    assert client.get("/api/trackings/canada", headers=friend_hdr).status_code == 403
-    assert client.patch("/api/trackings/canada", headers=friend_hdr, json={"status": "paused"}).status_code == 403
-    assert client.post("/api/trackings/canada/run", headers=friend_hdr).status_code == 403
+    assert client.get("/api/trackings", cookies=friend_cookies).json() == []
+    assert client.get("/api/trackings/canada", cookies=friend_cookies).status_code == 403
+    assert client.patch("/api/trackings/canada", cookies=friend_cookies, json={"status": "paused"}).status_code == 403
+    assert client.post("/api/trackings/canada/run", cookies=friend_cookies).status_code == 403
 
     # Friend creates her own tracking
     res_f = client.post(
         "/api/trackings",
-        headers=friend_hdr,
+        cookies=friend_cookies,
         json={
             "search_name": "tokyo_trip",
             "origin": "WAW",
@@ -281,21 +307,21 @@ def test_per_user_isolation_and_admin_access(test_env):
     assert res_f.status_code == 201
 
     # Friend sees only hers; Admin sees both
-    assert [t["search_name"] for t in client.get("/api/trackings", headers=friend_hdr).json()] == ["tokyo_trip"]
-    assert len(client.get("/api/trackings", headers=admin_hdr).json()) == 2
+    assert [t["search_name"] for t in client.get("/api/trackings", cookies=friend_cookies).json()] == ["tokyo_trip"]
+    assert len(client.get("/api/trackings", cookies=admin_cookies).json()) == 2
 
     # Admin triggers Run now & polls execution
-    run_res = client.post("/api/trackings/canada/run", headers=admin_hdr)
+    run_res = client.post("/api/trackings/canada/run", cookies=admin_cookies)
     assert run_res.status_code == 202
     assert run_res.json()["execution_id"] == "exec-123"
     assert wf.triggered == ["canada"]
 
-    poll_res = client.get("/api/executions/exec-123?search_name=canada", headers=admin_hdr)
+    poll_res = client.get("/api/executions/exec-123?search_name=canada", cookies=admin_cookies)
     assert poll_res.status_code == 200
     assert poll_res.json()["state"] == "SUCCEEDED"
 
     # Friend cannot poll Admin's execution
-    assert client.get("/api/executions/exec-123?search_name=canada", headers=friend_hdr).status_code == 403
+    assert client.get("/api/executions/exec-123?search_name=canada", cookies=friend_cookies).status_code == 403
 
 
 def test_internal_endpoints_require_allowlisted_oidc_sa(test_env):
