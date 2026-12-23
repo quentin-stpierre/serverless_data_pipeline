@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { LocationAutocomplete } from './LocationAutocomplete';
+import { formatDate, parseDisplayDateToIso } from '../utils/dateFormat';
 import type {
   SchedulePreset,
   SeatClass,
@@ -41,7 +42,7 @@ export function TrackingFormModal({
   const [origin, setOrigin] = useState('BRU');
   const [destination, setDestination] = useState('YUL');
   const [tripType, setTripType] = useState<TripType>('round-trip');
-  const [startDate, setStartDate] = useState('2027-09-03');
+  const [startDate, setStartDate] = useState('03/09/2027');
   const [tripLength, setTripLength] = useState<number>(14);
   const [flexibilityWindow, setFlexibilityWindow] = useState<number>(2);
   const [targetPrice, setTargetPrice] = useState<string>('');
@@ -65,7 +66,7 @@ export function TrackingFormModal({
       setOrigin(initialTracking.origin);
       setDestination(initialTracking.destination);
       setTripType(initialTracking.trip_type);
-      setStartDate(initialTracking.start_date);
+      setStartDate(formatDate(initialTracking.start_date));
       setTripLength(initialTracking.trip_length ?? 14);
       setFlexibilityWindow(initialTracking.flexibility_window);
       setTargetPrice(
@@ -84,7 +85,7 @@ export function TrackingFormModal({
       setOrigin('BRU');
       setDestination('');
       setTripType('round-trip');
-      setStartDate('2027-09-01');
+      setStartDate('01/09/2027');
       setTripLength(14);
       setFlexibilityWindow(2);
       setTargetPrice('');
@@ -110,12 +111,19 @@ export function TrackingFormModal({
     const parsedStops = maxStops === '' ? null : Number(maxStops);
     const finalPreset: SchedulePreset = showAdvancedSchedule ? 'custom' : schedulePreset;
 
+    const parsedStartDate = parseDisplayDateToIso(startDate);
+    if (!parsedStartDate) {
+      setError('Start Date must be a valid date in DD/MM/YYYY format (e.g. 03/09/2027).');
+      setSubmitting(false);
+      return;
+    }
+
     try {
       if (isEdit && initialTracking) {
         const updatePayload: TrackingUpdateInput = {
           origin,
           destination,
-          start_date: startDate,
+          start_date: parsedStartDate,
           trip_type: tripType,
           trip_length: tripType === 'round-trip' ? tripLength : null,
           flexibility_window: flexibilityWindow,
@@ -134,7 +142,7 @@ export function TrackingFormModal({
           search_name: slugify(searchName),
           origin,
           destination,
-          start_date: startDate,
+          start_date: parsedStartDate,
           trip_type: tripType,
           trip_length: tripType === 'round-trip' ? tripLength : null,
           flexibility_window: flexibilityWindow,
@@ -250,15 +258,17 @@ export function TrackingFormModal({
               </div>
               <div>
                 <label htmlFor="start-date" className="block text-sm font-medium mb-1">
-                  Start Date
+                  Start Date (DD/MM/YYYY)
                 </label>
                 <input
                   id="start-date"
-                  type="date"
+                  type="text"
+                  inputMode="numeric"
                   required
+                  placeholder="DD/MM/YYYY"
                   value={startDate}
                   onChange={(e) => setStartDate(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm font-mono"
                 />
               </div>
             </div>

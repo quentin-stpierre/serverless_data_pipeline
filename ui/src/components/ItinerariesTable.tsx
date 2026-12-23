@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react';
 import { ArrowUpDown } from 'lucide-react';
 import type { ItineraryRecord } from '../types';
+import { daysBetween, formatDate } from '../utils/dateFormat';
 
 interface ItinerariesTableProps {
   itineraries: ItineraryRecord[];
   scrapedDate: string | null;
 }
 
-type SortKey = 'price' | 'outbound_date' | 'outbound_duration_mins' | 'airlines';
+type SortKey = 'price' | 'outbound_date' | 'airlines' | 'trip_days';
 
 function formatDuration(mins: number | null): string {
   if (mins === null || mins === undefined) return '—';
@@ -32,6 +33,11 @@ export function ItinerariesTable({ itineraries, scrapedDate }: ItinerariesTableP
   const sorted = useMemo(() => {
     const copy = [...itineraries];
     copy.sort((a, b) => {
+      if (sortKey === 'trip_days') {
+        const da = daysBetween(a.outbound_date, a.return_date) ?? -1;
+        const db = daysBetween(b.outbound_date, b.return_date) ?? -1;
+        return sortAsc ? da - db : db - da;
+      }
       const av = a[sortKey] ?? '';
       const bv = b[sortKey] ?? '';
       if (typeof av === 'number' && typeof bv === 'number') {
@@ -50,7 +56,7 @@ export function ItinerariesTable({ itineraries, scrapedDate }: ItinerariesTableP
         <div>
           <h2 className="text-base font-semibold">Cheapest Itineraries</h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            {scrapedDate ? `Recorded on ${scrapedDate}` : 'Latest available scrape'} ·{' '}
+            {scrapedDate ? `Recorded on ${formatDate(scrapedDate)}` : 'Latest available scrape'} ·{' '}
             {itineraries.length} option{itineraries.length === 1 ? '' : 's'}
           </p>
         </div>
@@ -93,59 +99,63 @@ export function ItinerariesTable({ itineraries, scrapedDate }: ItinerariesTableP
                     Outbound <ArrowUpDown className="w-3 h-3" />
                   </button>
                 </th>
-                <th className="px-4 py-3">
+                <th className="px-4 py-3">Return</th>
+                <th className="px-4 py-3 text-right">
                   <button
                     type="button"
-                    onClick={() => toggleSort('outbound_duration_mins')}
+                    onClick={() => toggleSort('trip_days')}
                     className="inline-flex items-center gap-1 font-semibold cursor-pointer"
                   >
-                    Duration <ArrowUpDown className="w-3 h-3" />
+                    Days <ArrowUpDown className="w-3 h-3" />
                   </button>
                 </th>
-                <th className="px-4 py-3">Return</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {sorted.map((item) => (
-                <tr
-                  key={item.flight_itinerary_key}
-                  className="hover:bg-slate-50 dark:hover:bg-slate-800/40"
-                >
-                  <td className="px-4 py-3 font-bold whitespace-nowrap">
-                    {Math.round(item.price)} {item.currency}
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs whitespace-nowrap">
-                    {item.origin_airport ?? '—'} → {item.destination_airport ?? '—'}
-                  </td>
-                  <td className="px-4 py-3">{item.airlines ?? '—'}</td>
-                  <td className="px-4 py-3 whitespace-nowrap">
-                    <div>{item.outbound_date ?? '—'}</div>
-                    {item.outbound_departure_time && (
+              {sorted.map((item) => {
+                const tripDays = daysBetween(item.outbound_date, item.return_date);
+                return (
+                  <tr
+                    key={item.flight_itinerary_key}
+                    className="hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                  >
+                    <td className="px-4 py-3 font-bold whitespace-nowrap">
+                      {Math.round(item.price)} {item.currency}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs whitespace-nowrap">
+                      {item.origin_airport ?? '—'} → {item.destination_airport ?? '—'}
+                    </td>
+                    <td className="px-4 py-3">{item.airlines ?? '—'}</td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <div>{formatDate(item.outbound_date)}</div>
                       <div className="text-xs text-slate-500">
-                        Departs {item.outbound_departure_time}
+                        {item.outbound_departure_time
+                          ? `${item.outbound_departure_time} · `
+                          : ''}
+                        {formatDuration(item.outbound_duration_mins)}
                       </div>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 whitespace-nowrap">
-                    {formatDuration(item.outbound_duration_mins)}
-                  </td>
-                  <td className="px-4 py-3 whitespace-nowrap">
-                    {item.return_date ? (
-                      <>
-                        <div>{item.return_date}</div>
-                        <div className="text-xs text-slate-500">
-                          {item.return_departure_time
-                            ? `${item.return_departure_time} · `
-                            : ''}
-                          {formatDuration(item.return_duration_mins)}
-                        </div>
-                      </>
-                    ) : (
-                      <span className="text-slate-400">One-way</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      {item.return_date ? (
+                        <>
+                          <div>{formatDate(item.return_date)}</div>
+                          <div className="text-xs text-slate-500">
+                            {item.return_departure_time
+                              ? `${item.return_departure_time} · `
+                              : ''}
+                            {formatDuration(item.return_duration_mins)}
+                          </div>
+                        </>
+                      ) : (
+                        <span className="text-slate-400">One-way</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap text-right font-medium text-slate-700 dark:text-slate-300">
+                      {tripDays !== null ? `${tripDays}d` : '—'}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

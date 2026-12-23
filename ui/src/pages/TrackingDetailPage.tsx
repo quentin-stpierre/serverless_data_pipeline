@@ -15,6 +15,7 @@ import { ItinerariesTable } from '../components/ItinerariesTable';
 import { PriceHistoryChart } from '../components/PriceHistoryChart';
 import type { ActiveRunState } from '../hooks/useExecutionPoller';
 import type { ItineraryRecord, TrackingDetailResponse, TrackingDocument } from '../types';
+import { formatDate } from '../utils/dateFormat';
 
 interface TrackingDetailPageProps {
   runs: Record<string, ActiveRunState>;
@@ -138,7 +139,7 @@ export function TrackingDetailPage({
 
           <div className="mt-2 flex flex-wrap gap-2 text-xs text-slate-600 dark:text-slate-400">
             <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">
-              Start: {tracking.start_date} (±{tracking.flexibility_window}d)
+              Start: {formatDate(tracking.start_date)} (±{tracking.flexibility_window}d)
             </span>
             <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">
               {tracking.trip_type === 'round-trip'
@@ -244,7 +245,7 @@ export function TrackingDetailPage({
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 col-span-2 lg:col-span-1">
           <div className="text-xs text-slate-500">Last Scraped</div>
           <div className="text-xl font-bold mt-1">
-            {metrics.latest_scraped_at_date ?? 'Never'}
+            {metrics.latest_scraped_at_date ? formatDate(metrics.latest_scraped_at_date) : 'Never'}
           </div>
         </div>
       </div>

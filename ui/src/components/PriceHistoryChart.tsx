@@ -10,6 +10,7 @@ import {
 } from 'recharts';
 import { RefreshCw } from 'lucide-react';
 import type { PriceHistoryPoint } from '../types';
+import { formatDate } from '../utils/dateFormat';
 
 interface PriceHistoryChartProps {
   history: PriceHistoryPoint[];
@@ -35,7 +36,7 @@ function CustomTooltip({
   return (
     <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 shadow-lg text-xs space-y-1">
       <div className="font-semibold text-slate-900 dark:text-slate-100">
-        Scraped: {pt.scraped_at_date}
+        Scraped: {formatDate(pt.scraped_at_date)}
       </div>
       <div className="text-base font-bold text-blue-600 dark:text-blue-400">
         {Math.round(pt.price)} {pt.currency}
@@ -50,8 +51,8 @@ function CustomTooltip({
       )}
       {pt.outbound_date && (
         <div className="text-slate-500 dark:text-slate-400">
-          Dates: {pt.outbound_date}
-          {pt.return_date ? ` → ${pt.return_date}` : ' (one-way)'}
+          Dates: {formatDate(pt.outbound_date)}
+          {pt.return_date ? ` → ${formatDate(pt.return_date)}` : ' (one-way)'}
         </div>
       )}
     </div>
@@ -117,7 +118,11 @@ export function PriceHistoryChart({
             }}
           >
             <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" opacity={0.2} />
-            <XAxis dataKey="scraped_at_date" tick={{ fontSize: 12 }} />
+            <XAxis
+              dataKey="scraped_at_date"
+              tick={{ fontSize: 12 }}
+              tickFormatter={(v) => formatDate(String(v))}
+            />
             <YAxis
               tick={{ fontSize: 12 }}
               domain={['auto', 'auto']}

@@ -8,8 +8,10 @@ Supports resolving:
 
 from __future__ import annotations
 
+import csv
 from dataclasses import dataclass
 import functools
+from pathlib import Path
 import re
 from typing import Literal
 
@@ -24,29 +26,31 @@ _INPUT_CLEAN_RE = re.compile(r"^[A-Za-z\s-]{2,64}$")
 _IATA_CODE_RE = re.compile(r"^[A-Z]{3}$")
 _ISO2_CODE_RE = re.compile(r"^[A-Z]{2}$")
 
-# Recognized IATA metropolitan area codes that represent multi-airport cities
-KNOWN_METRO_CODES: frozenset[str] = frozenset({
-    "NYC",  # New York (JFK, EWR, LGA)
-    "LON",  # London (LHR, LGW, STN, LTN, LCY, SEN)
-    "PAR",  # Paris (CDG, ORY, BVA)
-    "TYO",  # Tokyo (HND, NRT)
-    "CHI",  # Chicago (ORD, MDW)
-    "WAS",  # Washington DC (IAD, DCA, BWI)
-    "MIL",  # Milan (MXP, LIN, BGY)
-    "ROM",  # Rome (FCO, CIA)
-    "BER",  # Berlin
-    "MOW",  # Moscow (SVO, DME, VKO)
-    "BUE",  # Buenos Aires (EZE, AEP)
-    "SAO",  # Sao Paulo (GRU, CGH, VCP)
-    "YTO",  # Toronto (YYZ, YTZ, YHM)
-    "RIO",  # Rio de Janeiro (GIG, SDU)
-    "SEL",  # Seoul (ICN, GMP)
-    "BJS",  # Beijing (PEK, PKX)
-    "OSA",  # Osaka (KIX, ITM)
-    "MMA",  # Malmo (MMX)
-    "SPK",  # Sapporo (CTS, OKD)
-    "STO",  # Stockholm (ARN, BMA, NYO)
-})
+_SEEDS_CSV_PATH = Path(__file__).resolve().parent / "seeds" / "metro_cities.csv"
+
+
+@functools.lru_cache(maxsize=1)
+def _load_metro_seed() -> tuple[frozenset[str], dict[str, list[str]]]:
+    """Load metro city definitions from seeds/metro_cities.csv."""
+    native_metros: set[str] = set()
+    expansions: dict[str, list[str]] = {}
+    if not _SEEDS_CSV_PATH.is_file():
+        return frozenset(), {}
+    with _SEEDS_CSV_PATH.open("r", encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            code = (row.get("code") or "").strip().upper()
+            raw_airports = (row.get("airports") or "").strip().upper()
+            if not code or not raw_airports:
+                continue
+            airports = [a.strip() for a in raw_airports.split("|") if a.strip()]
+            if len(airports) == 1 and airports[0] == code:
+                native_metros.add(code)
+            else:
+                expansions[code] = airports
+    return frozenset(native_metros), expansions
+
+
+KNOWN_METRO_CODES, METRO_AIRPORT_EXPANSIONS = _load_metro_seed()
 
 @dataclass(frozen=True)
 class ResolvedLocation:
@@ -133,7 +137,15 @@ def resolve_location(raw_input: str) -> ResolvedLocation:
 
     # Check if input is a 3-letter code (airport or metro)
     if _IATA_CODE_RE.fullmatch(upper_cleaned):
-        # 3a. Known metropolitan area codes (e.g. NYC, LON, PAR)
+        # 3a. Multi-airport metro codes expanded into individual airport queries
+        if upper_cleaned in METRO_AIRPORT_EXPANSIONS:
+            return ResolvedLocation(
+                raw_input=cleaned,
+                location_type="METRO",
+                airports=list(METRO_AIRPORT_EXPANSIONS[upper_cleaned]),
+            )
+
+        # 3b. Known metropolitan area codes natively handled by Google Flights (e.g. NYC, LON, PAR)
         if upper_cleaned in KNOWN_METRO_CODES:
             return ResolvedLocation(
                 raw_input=cleaned,

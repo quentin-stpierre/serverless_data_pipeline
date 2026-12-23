@@ -1,0 +1,36 @@
+code,name,country,airports
+NYC,New York (All Airports),United States,NYC
+LON,London (All Airports),United Kingdom,LON
+PAR,Paris (All Airports),France,PAR
+TYO,Tokyo (All Airports),Japan,TYO
+QBR,Brussels (All Airports: BRU/CRL),Belgium,BRU|CRL
+SHA,Shanghai (All Airports: PVG/SHA),China,PVG|SHA
+YMQ,Montreal (All Airports: YUL/YHU),Canada,YUL|YHU
+BKK,Bangkok (All Airports: BKK/DMK),Thailand,BKK|DMK
+IST,Istanbul (All Airports: IST/SAW),Turkey,IST|SAW
+DXB,Dubai (All Airports: DXB/DWC),United Arab Emirates,DXB|DWC
+TPE,Taipei (All Airports: TPE/TSA),Taiwan,TPE|TSA
+JKT,Jakarta (All Airports: CGK/HLP),Indonesia,CGK|HLP
+QLA,Los Angeles (All Airports: LAX/BUR/LGB/ONT/SNA),United States,LAX|BUR|LGB|ONT|SNA
+QMI,Miami (All Airports: MIA/FLL/PBI),United States,MIA|FLL|PBI
+HOU,Houston (All Airports: IAH/HOU),United States,IAH|HOU
+DTT,Detroit (All Airports),United States,DTT
+BUH,Bucharest (All Airports: OTP/BBU),Romania,OTP|BBU
+BHZ,Belo Horizonte (All Airports: CNF/PLU),Brazil,CNF|PLU
+IEV,Kyiv (All Airports: KBP/IEV),Ukraine,KBP|IEV
+CHI,Chicago (All Airports),United States,CHI
+WAS,Washington D.C. (All Airports),United States,WAS
+MIL,Milan (All Airports),Italy,MIL
+ROM,Rome (All Airports),Italy,ROM
+BER,Berlin (All Airports),Germany,BER
+MOW,Moscow (All Airports),Russia,MOW
+BUE,Buenos Aires (All Airports),Argentina,BUE
+SAO,Sao Paulo (All Airports),Brazil,SAO
+YTO,Toronto (All Airports),Canada,YTO
+RIO,Rio de Janeiro (All Airports),Brazil,RIO
+SEL,Seoul (All Airports),South Korea,SEL
+BJS,Beijing (All Airports),China,BJS
+OSA,Osaka (All Airports),Japan,OSA
+MMA,Malmo (All Airports),Sweden,MMA
+SPK,Sapporo (All Airports),Japan,SPK
+STO,Stockholm (All Airports),Sweden,STO

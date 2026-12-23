@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import csv
 from dataclasses import dataclass
 import functools
+from pathlib import Path
 import re
 from typing import Literal
 
@@ -15,28 +17,36 @@ LocationType = Literal["AIRPORT", "METRO", "COUNTRY"]
 _IATA_CODE_RE = re.compile(r"^[A-Z]{3}$")
 _ISO2_CODE_RE = re.compile(r"^[A-Z]{2}$")
 
-KNOWN_METROS: dict[str, tuple[str, str]] = {
-    "NYC": ("New York (All Airports)", "United States"),
-    "LON": ("London (All Airports)", "United Kingdom"),
-    "PAR": ("Paris (All Airports)", "France"),
-    "TYO": ("Tokyo (All Airports)", "Japan"),
-    "CHI": ("Chicago (All Airports)", "United States"),
-    "WAS": ("Washington D.C. (All Airports)", "United States"),
-    "MIL": ("Milan (All Airports)", "Italy"),
-    "ROM": ("Rome (All Airports)", "Italy"),
-    "BER": ("Berlin (All Airports)", "Germany"),
-    "MOW": ("Moscow (All Airports)", "Russia"),
-    "BUE": ("Buenos Aires (All Airports)", "Argentina"),
-    "SAO": ("Sao Paulo (All Airports)", "Brazil"),
-    "YTO": ("Toronto (All Airports)", "Canada"),
-    "RIO": ("Rio de Janeiro (All Airports)", "Brazil"),
-    "SEL": ("Seoul (All Airports)", "South Korea"),
-    "BJS": ("Beijing (All Airports)", "China"),
-    "OSA": ("Osaka (All Airports)", "Japan"),
-    "MMA": ("Malmo (All Airports)", "Sweden"),
-    "SPK": ("Sapporo (All Airports)", "Japan"),
-    "STO": ("Stockholm (All Airports)", "Sweden"),
-}
+def _resolve_metro_seed_path() -> Path:
+    """Locate metro_cities.csv in container (/app/seeds) or monorepo (functions/fetch_flights/seeds)."""
+    candidates = [
+        Path(__file__).resolve().parents[2] / "seeds" / "metro_cities.csv",
+        Path(__file__).resolve().parents[3] / "functions" / "fetch_flights" / "seeds" / "metro_cities.csv",
+    ]
+    for path in candidates:
+        if path.is_file():
+            return path
+    return candidates[0]
+
+
+@functools.lru_cache(maxsize=1)
+def load_metro_cities() -> dict[str, tuple[str, str]]:
+    """Load metro city definitions from the shared metro_cities.csv seed."""
+    seed_path = _resolve_metro_seed_path()
+    metros: dict[str, tuple[str, str]] = {}
+    if not seed_path.is_file():
+        return metros
+    with seed_path.open("r", encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            code = (row.get("code") or "").strip().upper()
+            name = (row.get("name") or "").strip()
+            country = (row.get("country") or "").strip()
+            if code and name:
+                metros[code] = (name, country)
+    return metros
+
+
+KNOWN_METROS: dict[str, tuple[str, str]] = load_metro_cities()
 
 
 class LocationValidationError(ValueError):

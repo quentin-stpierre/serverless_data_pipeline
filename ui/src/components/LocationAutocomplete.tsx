@@ -23,9 +23,13 @@ export function LocationAutocomplete({
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const isTypingRef = useRef(false);
 
   useEffect(() => {
-    setQuery(value);
+    if (!isTypingRef.current) {
+      setQuery(value);
+    }
+    isTypingRef.current = false;
   }, [value]);
 
   useEffect(() => {
@@ -76,6 +80,7 @@ export function LocationAutocomplete({
             setQuery(next);
             setOpen(true);
             if (/^[A-Za-z]{2,3}$/.test(next.trim())) {
+              isTypingRef.current = true;
               onChange(next.trim().toUpperCase());
             }
           }}

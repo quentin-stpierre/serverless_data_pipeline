@@ -13,6 +13,7 @@ import {
 import { Line, LineChart, ResponsiveContainer } from 'recharts';
 import type { ActiveRunState } from '../hooks/useExecutionPoller';
 import type { TrackingCard as TrackingCardType } from '../types';
+import { formatDate } from '../utils/dateFormat';
 
 interface TrackingCardProps {
   tracking: TrackingCardType;
@@ -71,7 +72,7 @@ export function TrackingCard({
         <div className="mt-3 flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400">
           <Calendar className="w-3.5 h-3.5 shrink-0" />
           <span>
-            {tracking.start_date}
+            {formatDate(tracking.start_date)}
             {tracking.trip_type === 'round-trip' && tracking.trip_length
               ? ` · ${tracking.trip_length}d`
               : ' · One-way'}
@@ -141,7 +142,9 @@ export function TrackingCard({
             </strong>
           </span>
           <span>
-            {metrics.latest_scraped_at_date ? `Scraped ${metrics.latest_scraped_at_date}` : 'Never scraped'}
+            {metrics.latest_scraped_at_date
+              ? `Scraped ${formatDate(metrics.latest_scraped_at_date)}`
+              : 'Never scraped'}
           </span>
         </div>
 
