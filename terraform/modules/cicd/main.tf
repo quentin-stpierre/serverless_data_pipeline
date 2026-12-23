@@ -190,6 +190,7 @@ resource "google_cloudbuild_trigger" "app_deploy_trigger" {
   included_files = [
     "api/**",
     "ui/**",
+    "functions/fetch_flights/seeds/**",
     "Dockerfile",
     "cloudbuild.app.yaml",
   ]

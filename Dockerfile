@@ -16,6 +16,7 @@ COPY api/pyproject.toml api/uv.lock* ./
 RUN uv sync --no-dev --frozen || uv sync --no-dev
 
 COPY api/app ./app
+COPY functions/fetch_flights/seeds ./seeds
 COPY --from=ui-builder /ui/dist ./static
 
 ENV STATIC_DIR=/app/static \

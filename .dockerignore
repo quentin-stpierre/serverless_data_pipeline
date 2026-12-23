@@ -6,7 +6,10 @@ api/.pytest_cache
 ui/node_modules
 ui/dist
 terraform
-functions
+functions/*
+!functions/fetch_flights/
+functions/fetch_flights/*
+!functions/fetch_flights/seeds/
 definitions
 tests
 __pycache__
