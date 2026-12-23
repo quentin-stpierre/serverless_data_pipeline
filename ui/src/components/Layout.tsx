@@ -1,16 +1,17 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Moon, Plane, Plus, ShieldCheck, Sun } from 'lucide-react';
+import { LogOut, Moon, Plane, Plus, ShieldCheck, Sun } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import type { UserInfo } from '../types';
 
 interface LayoutProps {
   user: UserInfo | null;
   onNewTracking: () => void;
+  onLogout?: () => void;
   children: React.ReactNode;
 }
 
-export function Layout({ user, onNewTracking, children }: LayoutProps) {
+export function Layout({ user, onNewTracking, onLogout, children }: LayoutProps) {
   const { theme, toggleTheme } = useTheme();
 
   return (
@@ -45,6 +46,18 @@ export function Layout({ user, onNewTracking, children }: LayoutProps) {
             >
               {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
+
+            {user && onLogout && (
+              <button
+                type="button"
+                onClick={onLogout}
+                aria-label="Sign out"
+                title="Sign out"
+                className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            )}
 
             <button
               type="button"

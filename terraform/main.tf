@@ -41,17 +41,18 @@ module "firestore" {
 module "web_app" {
   source = "./modules/web_app"
 
-  project_id           = google_project.project.project_id
-  region               = var.region
-  service_name         = var.web_app_service_name
-  service_account_name = var.web_app_sa_name
-  marts_dataset_id     = module.bigquery.marts_dataset_id
-  workflow_name        = var.flight_workflow_name
-  scheduler_sa_name    = var.scheduler_sa_name
-  workflow_sa_name     = var.workflow_sa_name
-  allowed_users        = var.allowed_users
-  admin_emails         = var.admin_emails
-  resend_from_email    = var.resend_from_email
+  project_id             = google_project.project.project_id
+  region                 = var.region
+  service_name           = var.web_app_service_name
+  service_account_name   = var.web_app_sa_name
+  marts_dataset_id       = module.bigquery.marts_dataset_id
+  workflow_name          = var.flight_workflow_name
+  scheduler_sa_name      = var.scheduler_sa_name
+  workflow_sa_name       = var.workflow_sa_name
+  allowed_users          = var.allowed_users
+  admin_emails           = var.admin_emails
+  google_oauth_client_id = var.google_oauth_client_id
+  resend_from_email      = var.resend_from_email
 
   depends_on = [google_project_service.services, module.cicd, module.bigquery, module.firestore]
 }

@@ -12,14 +12,6 @@ resource "google_cloud_run_v2_service_iam_member" "scheduler_run_invoker" {
   member   = "serviceAccount:${google_service_account.scheduler_sa.email}"
 }
 
-resource "google_iap_web_cloud_run_service_iam_member" "scheduler_iap_accessor" {
-  project                = var.project_id
-  location               = var.region
-  cloud_run_service_name = var.web_app_service_name
-  role                   = "roles/iap.httpsResourceAccessor"
-  member                 = "serviceAccount:${google_service_account.scheduler_sa.email}"
-}
-
 resource "google_cloud_scheduler_job" "flight_dispatcher" {
   name             = "flight-trackings-dispatcher"
   description      = "Dispatches due Firestore flight trackings to Cloud Workflows"
@@ -45,6 +37,5 @@ resource "google_cloud_scheduler_job" "flight_dispatcher" {
 
   depends_on = [
     google_cloud_run_v2_service_iam_member.scheduler_run_invoker,
-    google_iap_web_cloud_run_service_iam_member.scheduler_iap_accessor,
   ]
 }

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
-import { api } from './api/client';
+import { api, ApiError } from './api/client';
 import { Layout } from './components/Layout';
+import { LoginPage } from './components/LoginPage';
 import { TrackingFormModal } from './components/TrackingFormModal';
 import { ThemeProvider } from './context/ThemeContext';
 import { useExecutionPoller } from './hooks/useExecutionPoller';
@@ -17,6 +18,7 @@ import type {
 
 function AppShell() {
   const [user, setUser] = useState<UserInfo | null>(null);
+  const [unauthenticated, setUnauthenticated] = useState(false);
   const [trackings, setTrackings] = useState<TrackingCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -29,11 +31,18 @@ function AppShell() {
     setLoading(true);
     setError(null);
     try {
-      const [me, list] = await Promise.all([api.getMe(), api.listTrackings('all')]);
+      const me = await api.getMe();
       setUser(me);
+      setUnauthenticated(false);
+      const list = await api.listTrackings('all');
       setTrackings(list);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load dashboard');
+      if (err instanceof ApiError && err.status === 401) {
+        setUser(null);
+        setUnauthenticated(true);
+      } else {
+        setError(err instanceof Error ? err.message : 'Failed to load dashboard');
+      }
     } finally {
       setLoading(false);
     }
@@ -74,9 +83,29 @@ function AppShell() {
     await loadAll();
   };
 
+  const handleLogout = async () => {
+    await api.logout();
+    setUser(null);
+    setTrackings([]);
+    setUnauthenticated(true);
+  };
+
+  if (unauthenticated) {
+    return (
+      <LoginPage
+        onSignedIn={(signedInUser) => {
+          setUser(signedInUser);
+          setUnauthenticated(false);
+          loadAll();
+        }}
+      />
+    );
+  }
+
   return (
     <Layout
       user={user}
+      onLogout={handleLogout}
       onNewTracking={() => {
         setEditingTracking(null);
         setModalOpen(true);

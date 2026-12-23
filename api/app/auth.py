@@ -1,8 +1,13 @@
-"""IAP JWT authentication and OIDC internal service-account verification."""
+"""Google OAuth Sign-In session cookies and OIDC internal service-account verification."""
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
+import json
 import logging
+import time
 from typing import Callable
 
 from fastapi import Depends, HTTPException, Request, status
@@ -14,26 +19,63 @@ from app.schemas import UserInfo
 
 logger = logging.getLogger(__name__)
 
-_IAP_CERTS_URL = "https://www.gstatic.com/iap/verify/public_key"
 _GOOGLE_REQUEST = google_requests.Request()
 
 
-def _normalize_iap_email(raw: str) -> str:
-    """Strip 'accounts.google.com:' prefix from IAP email headers if present."""
-    cleaned = raw.strip()
-    if ":" in cleaned:
-        cleaned = cleaned.split(":", 1)[1]
-    return cleaned.strip().lower()
+def _b64url_encode(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
 
 
-def verify_iap_jwt(iap_jwt: str, audience: str) -> dict:
-    """Verify the X-Goog-IAP-JWT-Assertion header signature and audience."""
-    return id_token.verify_token(
-        iap_jwt,
+def _b64url_decode(text: str) -> bytes:
+    padding = "=" * (-len(text) % 4)
+    return base64.urlsafe_b64decode(text + padding)
+
+
+def create_session_token(email: str, secret: bytes, max_age_seconds: int) -> str:
+    """Create an HMAC-SHA256 signed session cookie token."""
+    payload = {
+        "email": email.strip().lower(),
+        "exp": int(time.time()) + max_age_seconds,
+    }
+    encoded = _b64url_encode(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
+    sig = hmac.new(secret, encoded.encode("ascii"), hashlib.sha256).digest()
+    return f"{encoded}.{_b64url_encode(sig)}"
+
+
+def verify_session_token(token: str, secret: bytes) -> str:
+    """Verify an HMAC-SHA256 signed session token and return the email."""
+    try:
+        encoded, sig_b64 = token.split(".", 1)
+    except ValueError as exc:
+        raise ValueError("Malformed session token") from exc
+
+    expected_sig = hmac.new(secret, encoded.encode("ascii"), hashlib.sha256).digest()
+    provided_sig = _b64url_decode(sig_b64)
+    if not hmac.compare_digest(expected_sig, provided_sig):
+        raise ValueError("Invalid session signature")
+
+    payload = json.loads(_b64url_decode(encoded).decode("utf-8"))
+    if int(payload.get("exp", 0)) < int(time.time()):
+        raise ValueError("Session expired")
+
+    email = str(payload.get("email") or "").strip().lower()
+    if not email:
+        raise ValueError("Missing email in session")
+    return email
+
+
+def verify_google_signin_token(credential: str, client_id: str) -> dict:
+    """Verify a Google Identity Services ID token against our OAuth 2.0 Web Client ID."""
+    if not client_id:
+        raise ValueError("GOOGLE_OAUTH_CLIENT_ID is not configured on the server")
+    claims = id_token.verify_oauth2_token(
+        credential,
         _GOOGLE_REQUEST,
-        audience=audience or None,
-        certs_url=_IAP_CERTS_URL,
+        audience=client_id,
     )
+    if not claims.get("email_verified", False):
+        raise ValueError("Google account email is not verified")
+    return claims
 
 
 def verify_google_oidc_token(bearer_token: str, audience: str | None = None) -> dict:
@@ -49,8 +91,7 @@ def get_current_user(
     request: Request,
     settings: Settings = Depends(get_settings),
 ) -> UserInfo:
-    """Extract and verify the authenticated user from Cloud Run IAP headers."""
-    # Local development bypass (strictly forbidden when running on Cloud Run)
+    """Extract and verify the authenticated user from the signed session cookie."""
     if settings.local_dev_auth_bypass and not settings.is_cloud_run:
         dev_email = (
             request.headers.get("X-Dev-User-Email") or settings.local_dev_user_email
@@ -60,37 +101,31 @@ def get_current_user(
             is_admin=dev_email in settings.admin_email_set,
         )
 
-    iap_jwt = request.headers.get("X-Goog-IAP-JWT-Assertion")
-    if iap_jwt:
-        try:
-            claims = verify_iap_jwt(iap_jwt, settings.iap_audience)
-            email = str(claims.get("email") or "").strip().lower()
-            if not email:
-                raise ValueError("Missing email claim in IAP JWT")
-            return UserInfo(
-                email=email,
-                is_admin=email in settings.admin_email_set,
-            )
-        except Exception as exc:
-            logger.warning("IAP JWT verification failed: %s", exc)
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid IAP authentication token",
-            ) from exc
-
-    # Fallback check when IAP audience is not yet configured in staging/sandbox,
-    # never allowed on Cloud Run without JWT unless explicitly bypassed locally.
-    header_email = request.headers.get("X-Goog-Authenticated-User-Email")
-    if header_email and not settings.iap_audience and not settings.is_cloud_run:
-        email = _normalize_iap_email(header_email)
-        return UserInfo(
-            email=email,
-            is_admin=email in settings.admin_email_set,
+    cookie_val = request.cookies.get(settings.session_cookie_name)
+    if not cookie_val:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required",
         )
 
-    raise HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Authentication required via Google Cloud IAP",
+    try:
+        email = verify_session_token(cookie_val, settings.effective_session_secret)
+    except Exception as exc:
+        logger.debug("Session verification failed: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session expired or invalid",
+        ) from exc
+
+    if email not in settings.allowed_user_set:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Your account is not on the allowlist",
+        )
+
+    return UserInfo(
+        email=email,
+        is_admin=email in settings.admin_email_set,
     )
 
 

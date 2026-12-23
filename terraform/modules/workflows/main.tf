@@ -55,14 +55,6 @@ resource "google_cloud_run_v2_service_iam_member" "workflow_web_app_invoker" {
   member   = "serviceAccount:${google_service_account.workflow_sa.email}"
 }
 
-resource "google_iap_web_cloud_run_service_iam_member" "workflow_web_app_iap_accessor" {
-  project                = var.project_id
-  location               = var.region
-  cloud_run_service_name = var.web_app_service_name
-  role                   = "roles/iap.httpsResourceAccessor"
-  member                 = "serviceAccount:${google_service_account.workflow_sa.email}"
-}
-
 resource "google_workflows_workflow" "pipeline_workflow" {
   name                = var.workflow_name
   region              = var.region
@@ -89,6 +81,5 @@ resource "google_workflows_workflow" "pipeline_workflow" {
     google_project_iam_member.workflow_bigquery_job_user,
     google_bigquery_dataset_iam_member.workflow_bigquery_marts_viewer,
     google_cloud_run_v2_service_iam_member.workflow_web_app_invoker,
-    google_iap_web_cloud_run_service_iam_member.workflow_web_app_iap_accessor,
   ]
 }

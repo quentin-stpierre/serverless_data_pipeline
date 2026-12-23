@@ -10,11 +10,13 @@ folder_id       = "501022756737"
 scheduler_sa_name   = "flights-scheduler-sa"
 dispatcher_schedule = "0 * * * *"
 
-# Web App & IAP
-web_app_service_name = "flight-tracker-app"
-web_app_sa_name      = "flight-tracker-app-sa"
+# Web App & Google OAuth Sign-In
+web_app_service_name   = "flight-tracker-app"
+web_app_sa_name        = "flight-tracker-app-sa"
+google_oauth_client_id = "" # Paste your OAuth 2.0 Web Client ID from GCP Console -> APIs & Services -> Credentials
 allowed_users = [
   "quentin.st-pierre@devoteam.com",
+  "julia.czapp@gmail.com",
 ]
 admin_emails = [
   "quentin.st-pierre@devoteam.com",
