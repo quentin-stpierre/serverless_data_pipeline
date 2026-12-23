@@ -5,6 +5,22 @@ resource "google_artifact_registry_repository" "app_repo" {
   repository_id = "flight-tracker"
   description   = "Docker images for the Flight Price Tracker UI and FastAPI backend"
   format        = "DOCKER"
+
+  cleanup_policies {
+    id     = "delete-old-images"
+    action = "DELETE"
+    condition {
+      tag_state = "ANY"
+    }
+  }
+
+  cleanup_policies {
+    id     = "keep-recent-versions"
+    action = "KEEP"
+    most_recent_versions {
+      keep_count = 3
+    }
+  }
 }
 
 # Secret Manager container for Resend API key (secret version populated out-of-band)
