@@ -46,7 +46,26 @@ KNOWN_METRO_CODES: frozenset[str] = frozenset({
     "MMA",  # Malmo (MMX)
     "SPK",  # Sapporo (CTS, OKD)
     "STO",  # Stockholm (ARN, BMA, NYO)
+    "DTT",  # Detroit (DTW)
 })
+
+# Metro codes explicitly expanded into individual commercial airport codes for scraping
+METRO_AIRPORT_EXPANSIONS: dict[str, list[str]] = {
+    "QBR": ["BRU", "CRL"],
+    "SHA": ["PVG", "SHA"],
+    "YMQ": ["YUL", "YHU"],
+    "BKK": ["BKK", "DMK"],
+    "IST": ["IST", "SAW"],
+    "DXB": ["DXB", "DWC"],
+    "TPE": ["TPE", "TSA"],
+    "JKT": ["CGK", "HLP"],
+    "QLA": ["LAX", "BUR", "LGB", "ONT", "SNA"],
+    "QMI": ["MIA", "FLL", "PBI"],
+    "HOU": ["IAH", "HOU"],
+    "BUH": ["OTP", "BBU"],
+    "BHZ": ["CNF", "PLU"],
+    "IEV": ["KBP", "IEV"],
+}
 
 @dataclass(frozen=True)
 class ResolvedLocation:
@@ -133,7 +152,15 @@ def resolve_location(raw_input: str) -> ResolvedLocation:
 
     # Check if input is a 3-letter code (airport or metro)
     if _IATA_CODE_RE.fullmatch(upper_cleaned):
-        # 3a. Known metropolitan area codes (e.g. NYC, LON, PAR)
+        # 3a. Multi-airport metro codes expanded into individual airport queries
+        if upper_cleaned in METRO_AIRPORT_EXPANSIONS:
+            return ResolvedLocation(
+                raw_input=cleaned,
+                location_type="METRO",
+                airports=list(METRO_AIRPORT_EXPANSIONS[upper_cleaned]),
+            )
+
+        # 3b. Known metropolitan area codes natively handled by Google Flights (e.g. NYC, LON, PAR)
         if upper_cleaned in KNOWN_METRO_CODES:
             return ResolvedLocation(
                 raw_input=cleaned,
