@@ -13,7 +13,7 @@ dispatcher_schedule = "0 * * * *"
 # Web App & Google OAuth Sign-In
 web_app_service_name   = "flight-tracker-app"
 web_app_sa_name        = "flight-tracker-app-sa"
-google_oauth_client_id = "" # Paste your OAuth 2.0 Web Client ID from GCP Console -> APIs & Services -> Credentials
+google_oauth_client_id = "666018442055-oflujheon68qujq884h3h3l24h2tp7d2.apps.googleusercontent.com"
 allowed_users = [
   "quentin.st-pierre@devoteam.com",
   "julia.czapp@gmail.com",
