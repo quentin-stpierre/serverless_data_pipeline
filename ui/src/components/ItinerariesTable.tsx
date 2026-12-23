@@ -69,7 +69,7 @@ export function ItinerariesTable({ itineraries, scrapedDate }: ItinerariesTableP
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
-            <thead className="bg-slate-50 dark:bg-slate-800/60 text-xs uppercase text-slate-500 dark:text-slate-400">
+            <thead className="bg-slate-50 dark:bg-slate-800/60 text-xs font-semibold text-slate-500 dark:text-slate-400">
               <tr>
                 <th className="px-4 py-3">
                   <button
@@ -80,7 +80,7 @@ export function ItinerariesTable({ itineraries, scrapedDate }: ItinerariesTableP
                     Price <ArrowUpDown className="w-3 h-3" />
                   </button>
                 </th>
-                <th className="px-4 py-3">Route</th>
+                <th className="px-4 py-3 font-semibold">Route</th>
                 <th className="px-4 py-3">
                   <button
                     type="button"
@@ -99,7 +99,7 @@ export function ItinerariesTable({ itineraries, scrapedDate }: ItinerariesTableP
                     Outbound <ArrowUpDown className="w-3 h-3" />
                   </button>
                 </th>
-                <th className="px-4 py-3">Return</th>
+                <th className="px-4 py-3 font-semibold">Return</th>
                 <th className="px-4 py-3 text-right">
                   <button
                     type="button"
@@ -109,6 +109,7 @@ export function ItinerariesTable({ itineraries, scrapedDate }: ItinerariesTableP
                     Days <ArrowUpDown className="w-3 h-3" />
                   </button>
                 </th>
+                <th className="px-4 py-3 text-right font-semibold">Scraped</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -152,6 +153,9 @@ export function ItinerariesTable({ itineraries, scrapedDate }: ItinerariesTableP
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap text-right font-medium text-slate-700 dark:text-slate-300">
                       {tripDays !== null ? `${tripDays}d` : '—'}
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap text-right text-slate-500 dark:text-slate-400">
+                      {formatDate(item.scraped_at_date)}
                     </td>
                   </tr>
                 );
