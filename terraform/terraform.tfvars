@@ -15,7 +15,6 @@ web_app_service_name = "flight-tracker-app"
 web_app_sa_name      = "flight-tracker-app-sa"
 allowed_users = [
   "quentin.st-pierre@devoteam.com",
-  "julia.czapp@gmail.com",
 ]
 admin_emails = [
   "quentin.st-pierre@devoteam.com",
